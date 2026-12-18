@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -48,6 +48,38 @@ type Pip = {
   requestWindow(options: { width: number; height: number }): Promise<Window>;
 };
 
+const formatClock = (d: Date) =>
+  new Intl.DateTimeFormat('es', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+
+/**
+ * Reloj aislado para que el tick de cada segundo solo actualice este nodo DOM cuando cambia el minuto
+ * sin provocar re-renders en el Calendario, Sidebar ni Lienzo.
+ */
+const LiveClock = memo(function LiveClock() {
+  const [clock, setClock] = useState(() => formatClock(new Date()));
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const next = formatClock(new Date());
+      setClock((prev) => (prev === next ? prev : next));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <div className="flex items-center gap-2 font-mono text-sm text-muted">
+      <Icon name="clock" size={16} />
+      <time dateTime={clock} className="text-ink">
+        {clock}
+      </time>
+    </div>
+  );
+});
+
 export default function App() {
   // Detectar si esta instancia de Electron fue invocada como Sticky Note (#sticky?noteId=...)
   const [hash, setHash] = useState(() => window.location.hash);
@@ -67,24 +99,22 @@ export default function App() {
 }
 
 function MainCardinalWorkspace() {
-  const {
-    userId,
-    userEmail,
-    isAnonymous,
-    syncStatus,
-    entries,
-    notes,
-    pinnedNoteId,
-    initRealtimeSync,
-    upsertEvent,
-    deleteEvent,
-    upsertNote,
-    deleteNote,
-    setPinnedNoteId,
-  } = useAsunaStore();
+  // Selectores atómicos en Zustand para evitar re-renders innecesarios
+  const userId = useAsunaStore((s) => s.userId);
+  const userEmail = useAsunaStore((s) => s.userEmail);
+  const isAnonymous = useAsunaStore((s) => s.isAnonymous);
+  const syncStatus = useAsunaStore((s) => s.syncStatus);
+  const entries = useAsunaStore((s) => s.entries);
+  const notes = useAsunaStore((s) => s.notes);
+  const pinnedNoteId = useAsunaStore((s) => s.pinnedNoteId);
+  const initRealtimeSync = useAsunaStore((s) => s.initRealtimeSync);
+  const upsertEvent = useAsunaStore((s) => s.upsertEvent);
+  const deleteEvent = useAsunaStore((s) => s.deleteEvent);
+  const upsertNote = useAsunaStore((s) => s.upsertNote);
+  const deleteNote = useAsunaStore((s) => s.deleteNote);
+  const setPinnedNoteId = useAsunaStore((s) => s.setPinnedNoteId);
 
-  const [now, setNow] = useState(() => new Date());
-  const today = dateKey(now);
+  const [today, setToday] = useState(() => dateKey(new Date()));
   const [view, setView] = useState<View>('Calendario');
   const [month, setMonth] = useState(() => new Date());
   const [selected, select] = useState(today);
@@ -107,13 +137,15 @@ function MainCardinalWorkspace() {
     return cleanup;
   }, [initRealtimeSync]);
 
-  // Reloj en tiempo real y verificador de Notificaciones Nativas
+  // Verificador ligero de Notificaciones Nativas cada 15s sin re-renderizar React
   useEffect(() => {
+    checkDueNotifications(useAsunaStore.getState().entries, new Date());
     const id = window.setInterval(() => {
       const current = new Date();
-      setNow(current);
+      const nextToday = dateKey(current);
+      setToday((prev) => (prev === nextToday ? prev : nextToday));
       checkDueNotifications(useAsunaStore.getState().entries, current);
-    }, 1000);
+    }, 15000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -125,42 +157,79 @@ function MainCardinalWorkspace() {
 
   useEffect(() => () => pipWindow.current?.close(), []);
 
-  const go = (next: View) => {
-    setDirection(
-      navigation.findIndex((n) => n.title === next) >=
-        navigation.findIndex((n) => n.title === view)
-        ? 'left'
-        : 'right'
+  const go = useCallback(
+    (next: View) => {
+      setDirection(
+        navigation.findIndex((n) => n.title === next) >=
+          navigation.findIndex((n) => n.title === view)
+          ? 'left'
+          : 'right'
+      );
+      setActive(null);
+      setView(next);
+    },
+    [view]
+  );
+
+  const open = useCallback(
+    (entry: AsunaEvent) => {
+      go('Eventos');
+      setActive(entry.id);
+    },
+    [go]
+  );
+
+  const flipFilter = useCallback((kind: Kind) => {
+    setFilters((f) =>
+      f.includes(kind) ? f.filter((k) => k !== kind) : [...f, kind]
     );
-    setActive(null);
-    setView(next);
-  };
+  }, []);
 
-  const open = (entry: AsunaEvent) => {
-    go('Eventos');
-    setActive(entry.id);
-  };
+  const activeEntry = useMemo(
+    () => entries.find((e) => e.id === active),
+    [entries, active]
+  );
 
-  const activeEntry = entries.find((e) => e.id === active);
-  const daily = entries
-    .filter((e) => e.date === selected && filters.includes(e.kind))
-    .sort((a, b) => a.time.localeCompare(b.time));
+  const daily = useMemo(
+    () =>
+      entries
+        .filter((e) => e.date === selected && filters.includes(e.kind))
+        .sort((a, b) => a.time.localeCompare(b.time)),
+    [entries, selected, filters]
+  );
 
-  const tasks = entries
-    .filter((e) => e.date === today)
-    .flatMap((e) => e.boxes.flatMap((box) => box.items.filter((i) => i.kind === 'task')));
-  const completed = tasks.filter((t) => t.done).length;
-  const percentage = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
+  const { completed, totalTasks, percentage } = useMemo(() => {
+    const todayTasks = entries
+      .filter((e) => e.date === today)
+      .flatMap((e) =>
+        e.boxes.flatMap((box) => box.items.filter((i) => i.kind === 'task'))
+      );
+    const doneCount = todayTasks.filter((t) => t.done).length;
+    const pct = todayTasks.length
+      ? Math.round((doneCount / todayTasks.length) * 100)
+      : 0;
+    return {
+      completed: doneCount,
+      totalTasks: todayTasks.length,
+      percentage: pct,
+    };
+  }, [entries, today]);
 
-  const pinned = notes.find((n) => n.id === pinnedNoteId);
+  const pinned = useMemo(
+    () => notes.find((n) => n.id === pinnedNoteId),
+    [notes, pinnedNoteId]
+  );
   const pip = (window as Window & { documentPictureInPicture?: Pip })
     .documentPictureInPicture;
   const canDetach = Boolean(window.asunaAPI || pip);
 
-  const togglePin = (id: string) => {
-    pipWindow.current?.close();
-    setPinnedNoteId(pinnedNoteId === id ? null : id);
-  };
+  const togglePin = useCallback(
+    (id: string) => {
+      pipWindow.current?.close();
+      setPinnedNoteId(pinnedNoteId === id ? null : id);
+    },
+    [pinnedNoteId, setPinnedNoteId]
+  );
 
   async function detachNote(id: string) {
     const targetNote = notes.find((n) => n.id === id);
@@ -200,16 +269,14 @@ function MainCardinalWorkspace() {
     }
   }
 
-  const clock = new Intl.DateTimeFormat('es', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(now);
-
-  const alerts = entries.filter(
-    (e) =>
-      e.kind === 'priority' ||
-      e.boxes.some((box) => box.items.some((item) => item.kind === 'priority'))
+  const alerts = useMemo(
+    () =>
+      entries.filter(
+        (e) =>
+          e.kind === 'priority' ||
+          e.boxes.some((box) => box.items.some((item) => item.kind === 'priority'))
+      ),
+    [entries]
   );
 
   const handleAuthSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -339,14 +406,7 @@ function MainCardinalWorkspace() {
               </h1>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6">
-              {showClock && (
-                <div className="flex items-center gap-2 font-mono text-sm text-muted">
-                  <Icon name="clock" size={16} />
-                  <time dateTime={clock} className="text-ink">
-                    {clock}
-                  </time>
-                </div>
-              )}
+              {showClock && <LiveClock />}
               <div className="flex min-w-[128px] items-center gap-2 border-line sm:border-l sm:pl-5">
                 <span className="text-amber">
                   <Icon name="activity" size={18} />
@@ -355,19 +415,19 @@ function MainCardinalWorkspace() {
                   <div className="flex items-center justify-between gap-2 font-mono text-xs">
                     <span className="text-muted">TAREAS HOY</span>
                     <span className="font-bold text-[#ffc777]">
-                      {completed}/{tasks.length}
+                      {completed}/{totalTasks}
                     </span>
                   </div>
                   <div
                     role="progressbar"
                     aria-label="Tareas de hoy completadas"
                     aria-valuenow={percentage}
-                    aria-valuetext={`${completed} de ${tasks.length} tareas`}
+                    aria-valuetext={`${completed} de ${totalTasks} tareas`}
                     className="mt-1.5 h-1.5 overflow-hidden rounded-sm bg-[#283143]"
                   >
                     <div
-                      className="h-full bg-[repeating-linear-gradient(90deg,#ffae42_0px,#ffae42_9px,#81592f_9px,#81592f_11px)] transition-[width]"
-                      style={{ width: `${percentage}%` }}
+                      className="h-full w-full origin-left bg-[repeating-linear-gradient(90deg,#ffae42_0px,#ffae42_9px,#81592f_9px,#81592f_11px)] transition-transform duration-200 ease-out"
+                      style={{ transform: `scaleX(${percentage / 100})` }}
                     />
                   </div>
                 </div>
@@ -451,13 +511,7 @@ function MainCardinalWorkspace() {
                         entries={entries}
                         open={open}
                         filters={filters}
-                        flipFilter={(kind) =>
-                          setFilters((f) =>
-                            f.includes(kind)
-                              ? f.filter((k) => k !== kind)
-                              : [...f, kind]
-                          )
-                        }
+                        flipFilter={flipFilter}
                       />
                       <section aria-label="Agenda del día" className={`${surface} p-4`}>
                         <div className="flex items-center gap-3">

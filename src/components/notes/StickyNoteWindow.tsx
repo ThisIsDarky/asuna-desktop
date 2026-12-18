@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useAsunaStore } from '../../store/useAsunaStore';
 import type { QuickNote } from '../../types/models';
 import { Icon, iconButton, small } from '../ui/CardinalPrimitives';
 
-export function NoteEditor({
+export const NoteEditor = memo(function NoteEditor({
   note,
   change,
   pinned,
@@ -67,14 +67,16 @@ export function NoteEditor({
       />
     </article>
   );
-}
+});
 
 /**
  * Ventana flotante dedicada para Electron (#sticky?noteId=...)
  * Sin bordes, translúcida y Always-on-Top
  */
 export function StickyNoteWindow({ noteId }: { noteId: string }) {
-  const { notes, upsertNote, initRealtimeSync } = useAsunaStore();
+  const notes = useAsunaStore((s) => s.notes);
+  const upsertNote = useAsunaStore((s) => s.upsertNote);
+  const initRealtimeSync = useAsunaStore((s) => s.initRealtimeSync);
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
 
   useEffect(() => {

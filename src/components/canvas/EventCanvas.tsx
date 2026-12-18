@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { AsunaEvent, CanvasBox, CanvasTag, TagKind } from '../../types/models';
 import {
@@ -14,7 +14,219 @@ import {
   uid,
 } from '../ui/CardinalPrimitives';
 
-export function EventCanvas({
+interface CanvasBoxCardProps {
+  box: CanvasBox;
+  displayX: number;
+  displayY: number;
+  isDragging: boolean;
+  onStartDrag: (e: ReactPointerEvent<HTMLElement>, box: CanvasBox) => void;
+  onMoveDrag: (e: ReactPointerEvent<HTMLElement>) => void;
+  onEndDrag: () => void;
+  onBoxUpdate: (id: string, change: (box: CanvasBox) => CanvasBox) => void;
+  onDeleteBox: (boxId: string) => void;
+  onOpenAddModal: (boxId: string) => void;
+  onShiftItem: (itemId: string, destBoxId: string, beforeItemId?: string) => void;
+  onKeyMoveItem: (
+    key: string,
+    item: CanvasTag,
+    box: CanvasBox
+  ) => void;
+  onOpenLink: (url?: string) => void;
+}
+
+const CanvasBoxCard = memo(function CanvasBoxCard({
+  box,
+  displayX,
+  displayY,
+  isDragging,
+  onStartDrag,
+  onMoveDrag,
+  onEndDrag,
+  onBoxUpdate,
+  onDeleteBox,
+  onOpenAddModal,
+  onShiftItem,
+  onKeyMoveItem,
+  onOpenLink,
+}: CanvasBoxCardProps) {
+  return (
+    <article
+      className={`pointer-events-auto absolute left-0 top-0 w-[285px] rounded-xl border border-cyan/45 bg-[#121e30]/95 shadow-xl backdrop-blur-md ${
+        isDragging ? 'will-change-transform z-20' : ''
+      }`}
+      style={{
+        transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData('text/asuna-item');
+        if (id) onShiftItem(id, box.id);
+      }}
+    >
+      <div className="flex items-center gap-1 border-b border-line px-1.5">
+        <button
+          className={`${iconButton} touch-none cursor-grab active:cursor-grabbing`}
+          aria-label={`Mover ${box.title} con las flechas`}
+          onPointerDown={(e) => onStartDrag(e, box)}
+          onPointerMove={onMoveDrag}
+          onPointerUp={onEndDrag}
+          onLostPointerCapture={onEndDrag}
+          onKeyDown={(e) => {
+            const d: Record<string, [number, number]> = {
+              ArrowLeft: [-16, 0],
+              ArrowRight: [16, 0],
+              ArrowUp: [0, -16],
+              ArrowDown: [0, 16],
+            };
+            if (d[e.key]) {
+              e.preventDefault();
+              onBoxUpdate(box.id, (b) => ({
+                ...b,
+                x: b.x + d[e.key][0],
+                y: b.y + d[e.key][1],
+              }));
+            }
+          }}
+        >
+          <Icon name="grip" />
+        </button>
+        <input
+          className="min-h-11 min-w-0 flex-1 rounded bg-transparent px-1 font-display text-lg font-bold text-ink"
+          aria-label="Título de la caja"
+          value={box.title}
+          onChange={(e) =>
+            onBoxUpdate(box.id, (b) => ({ ...b, title: e.target.value }))
+          }
+        />
+        <button
+          className={iconButton}
+          aria-label="Añadir elemento"
+          title="Añadir Tag/Tarjeta"
+          onClick={() => onOpenAddModal(box.id)}
+        >
+          <Icon name="plus" />
+        </button>
+        <button
+          className={`${iconButton} hover:text-[#ff6b81]`}
+          aria-label="Eliminar caja"
+          title="Eliminar caja"
+          onClick={() => onDeleteBox(box.id)}
+        >
+          <Icon name="close" size={15} />
+        </button>
+      </div>
+
+      <ul className="max-h-72 space-y-2 overflow-auto p-3">
+        {box.items.map((item) => (
+          <li
+            key={item.id}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData('text/asuna-item', item.id);
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const id = e.dataTransfer.getData('text/asuna-item');
+              if (id) onShiftItem(id, box.id, item.id);
+            }}
+            onKeyDown={(e) => {
+              if (
+                !e.altKey ||
+                !['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(
+                  e.key
+                )
+              )
+                return;
+              e.preventDefault();
+              onKeyMoveItem(e.key, item, box);
+            }}
+            tabIndex={0}
+            aria-label={`${item.text}. Usa Alt y las flechas para mover.`}
+            className={`group flex cursor-grab items-center gap-1 rounded-md border bg-[#0e1828] text-sm ${
+              item.kind === 'priority'
+                ? 'border-amber/75 shadow-[inset_0_0_12px_#ff9f1c18]'
+                : item.kind === 'task'
+                ? item.done
+                  ? 'border-[#4ce4b1]/70'
+                  : 'border-cyan/65'
+                : item.kind === 'link'
+                ? 'border-[#38bdf8]/65 bg-[#0d1f33]'
+                : 'border-[#617187]'
+            }`}
+          >
+            {item.kind === 'task' && (
+              <label className="flex size-10 shrink-0 cursor-pointer items-center justify-center">
+                <input
+                  className="size-4 accent-[#4ce4b1]"
+                  type="checkbox"
+                  aria-label={item.text}
+                  checked={!!item.done}
+                  onChange={() =>
+                    onBoxUpdate(box.id, (b) => ({
+                      ...b,
+                      items: b.items.map((i) =>
+                        i.id === item.id ? { ...i, done: !i.done } : i
+                      ),
+                    }))
+                  }
+                />
+              </label>
+            )}
+
+            <div
+              className={`min-w-0 flex-1 break-words py-2 ${
+                item.kind === 'task'
+                  ? item.done
+                    ? 'text-[#80eac4] line-through'
+                    : 'text-ink'
+                  : 'pl-3'
+              } ${item.kind === 'priority' ? 'text-[#ffd090]' : ''}`}
+            >
+              <span>{item.text}</span>
+              {item.kind === 'priority' && item.alertAt && (
+                <span className="mt-1 flex items-center gap-1 font-mono text-[11px] text-amber">
+                  <Icon name="bell" size={12} /> Alerta: {item.alertAt}
+                </span>
+              )}
+              {item.kind === 'link' && item.url && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLink(item.url)}
+                  className="mt-1 flex items-center gap-1 font-mono text-[11px] text-cyan underline hover:text-[#83ebfc]"
+                >
+                  <Icon name="link" size={12} /> Abrir enlace
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                onBoxUpdate(box.id, (b) => ({
+                  ...b,
+                  items: b.items.filter((i) => i.id !== item.id),
+                }))
+              }
+              aria-label="Eliminar tarjeta"
+              className="px-1 text-muted opacity-0 transition group-hover:opacity-100 hover:text-[#ff6b81]"
+            >
+              <Icon name="close" size={13} />
+            </button>
+            <span className="px-1.5 text-muted">
+              <Icon name="grip" size={14} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+});
+
+export const EventCanvas = memo(function EventCanvas({
   entry,
   update,
   onDeleteEvent,
@@ -29,81 +241,158 @@ export function EventCanvas({
   const [zoom, setZoom] = useState(1);
   const [itemBox, setItemBox] = useState<string | null>(null);
   const [newTagKind, setNewTagKind] = useState<TagKind>('note');
+
+  // Coordenadas efímeras mientras se arrastra una caja (evita re-escribir el store en cada píxel)
+  const [dragBoxPos, setDragBoxPos] = useState<{
+    id: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
+
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
+
   const movement = useRef<{
     id?: string;
     x: number;
     y: number;
     px: number;
     py: number;
+    curX: number;
+    curY: number;
   } | null>(null);
 
-  const boxUpdate = (id: string, change: (box: CanvasBox) => CanvasBox) =>
-    update({
-      ...entry,
-      boxes: entry.boxes.map((box) => (box.id === id ? change(box) : box)),
-    });
+  const boxUpdate = useCallback(
+    (id: string, change: (box: CanvasBox) => CanvasBox) => {
+      const cur = entryRef.current;
+      update({
+        ...cur,
+        boxes: cur.boxes.map((box) => (box.id === id ? change(box) : box)),
+      });
+    },
+    [update]
+  );
 
-  const deleteBox = (boxId: string) =>
-    update({
-      ...entry,
-      boxes: entry.boxes.filter((b) => b.id !== boxId),
-    });
+  const deleteBox = useCallback(
+    (boxId: string) => {
+      const cur = entryRef.current;
+      update({
+        ...cur,
+        boxes: cur.boxes.filter((b) => b.id !== boxId),
+      });
+    },
+    [update]
+  );
 
-  const start = (e: ReactPointerEvent<HTMLElement>, box?: CanvasBox) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    movement.current = {
-      id: box?.id,
-      x: e.clientX,
-      y: e.clientY,
-      px: box?.x ?? pan.x,
-      py: box?.y ?? pan.y,
-    };
-  };
+  const start = useCallback(
+    (e: ReactPointerEvent<HTMLElement>, box?: CanvasBox) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const initX = box ? box.x : pan.x;
+      const initY = box ? box.y : pan.y;
+      movement.current = {
+        id: box?.id,
+        x: e.clientX,
+        y: e.clientY,
+        px: initX,
+        py: initY,
+        curX: initX,
+        curY: initY,
+      };
+      if (box) {
+        setDragBoxPos({ id: box.id, x: box.x, y: box.y });
+      } else {
+        setIsPanning(true);
+      }
+    },
+    [pan.x, pan.y]
+  );
 
-  const move = (e: ReactPointerEvent<HTMLElement>) => {
+  const move = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      const s = movement.current;
+      if (!s) return;
+      const scale = s.id ? zoom : 1;
+      const x = Math.round(s.px + (e.clientX - s.x) / scale);
+      const y = Math.round(s.py + (e.clientY - s.y) / scale);
+      s.curX = x;
+      s.curY = y;
+      if (s.id) {
+        setDragBoxPos({ id: s.id, x, y });
+      } else {
+        setPan({ x, y });
+      }
+    },
+    [zoom]
+  );
+
+  // Persiste (x, y) en Zustand/Firestore únicamente al terminar el arrastre (onPointerUp)
+  const end = useCallback(() => {
     const s = movement.current;
-    if (!s) return;
-    const scale = s.id ? zoom : 1;
-    const x = Math.round(s.px + (e.clientX - s.x) / scale);
-    const y = Math.round(s.py + (e.clientY - s.y) / scale);
-    if (s.id) {
-      boxUpdate(s.id, (box) => ({ ...box, x, y, updatedAt: Date.now() }));
-    } else {
-      setPan({ x, y });
-    }
-  };
-
-  const end = () => {
     movement.current = null;
-  };
-
-  const shiftItem = (id: string, dest: string, before?: string) => {
-    const item = entry.boxes.flatMap((box) => box.items).find((i) => i.id === id);
-    if (!item || id === before) return;
-    update({
-      ...entry,
-      boxes: entry.boxes.map((box) => {
-        const items = box.items.filter((existing) => existing.id !== id);
-        if (box.id === dest) {
-          const insertion = items.findIndex((existing) => existing.id === before);
-          const moved: CanvasTag = {
-            ...item,
-            boxId: dest,
-            updatedAt: Date.now(),
-          };
-          items.splice(insertion < 0 ? items.length : insertion, 0, moved);
-        }
-        return {
+    setIsPanning(false);
+    if (s?.id) {
+      const { id, curX, curY, px, py } = s;
+      setDragBoxPos(null);
+      if (curX !== px || curY !== py) {
+        boxUpdate(id, (box) => ({
           ...box,
-          items: items.map((it, idx) => ({ ...it, order: idx })),
-        };
-      }),
-    });
-  };
+          x: curX,
+          y: curY,
+          updatedAt: Date.now(),
+        }));
+      }
+    }
+  }, [boxUpdate]);
 
-  const handleOpenLink = (url?: string) => {
+  const shiftItem = useCallback(
+    (id: string, dest: string, before?: string) => {
+      const cur = entryRef.current;
+      const item = cur.boxes.flatMap((box) => box.items).find((i) => i.id === id);
+      if (!item || id === before) return;
+      update({
+        ...cur,
+        boxes: cur.boxes.map((box) => {
+          const items = box.items.filter((existing) => existing.id !== id);
+          if (box.id === dest) {
+            const insertion = items.findIndex((existing) => existing.id === before);
+            const moved: CanvasTag = {
+              ...item,
+              boxId: dest,
+              updatedAt: Date.now(),
+            };
+            items.splice(insertion < 0 ? items.length : insertion, 0, moved);
+          }
+          return {
+            ...box,
+            items: items.map((it, idx) => ({ ...it, order: idx })),
+          };
+        }),
+      });
+    },
+    [update]
+  );
+
+  const handleKeyMoveItem = useCallback(
+    (key: string, item: CanvasTag, box: CanvasBox) => {
+      const cur = entryRef.current;
+      const pos = box.items.indexOf(item);
+      const column = cur.boxes.indexOf(box);
+      if (key === 'ArrowUp' && pos > 0)
+        shiftItem(item.id, box.id, box.items[pos - 1].id);
+      if (key === 'ArrowDown' && pos < box.items.length - 1)
+        shiftItem(item.id, box.id, box.items[pos + 2]?.id);
+      if (key === 'ArrowRight' && cur.boxes[column + 1])
+        shiftItem(item.id, cur.boxes[column + 1].id);
+      if (key === 'ArrowLeft' && cur.boxes[column - 1])
+        shiftItem(item.id, cur.boxes[column - 1].id);
+    },
+    [shiftItem]
+  );
+
+  const handleOpenLink = useCallback((url?: string) => {
     if (!url) return;
     const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     if (window.asunaAPI) {
@@ -111,7 +400,12 @@ export function EventCanvas({
     } else {
       window.open(normalized, '_blank', 'noopener,noreferrer');
     }
-  };
+  }, []);
+
+  const handleOpenAddModal = useCallback((boxId: string) => {
+    setNewTagKind('note');
+    setItemBox(boxId);
+  }, []);
 
   const handleCreateTag = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -125,8 +419,10 @@ export function EventCanvas({
       return;
     }
     const kind = data.get('kind') as TagKind;
-    const alertAt = kind === 'priority' ? String(data.get('alertAt') || '').trim() || null : null;
-    const rawUrl = kind === 'link' ? String(data.get('url') || '').trim() : undefined;
+    const alertAt =
+      kind === 'priority' ? String(data.get('alertAt') || '').trim() || null : null;
+    const rawUrl =
+      kind === 'link' ? String(data.get('url') || '').trim() : undefined;
 
     boxUpdate(itemBox, (box) => ({
       ...box,
@@ -237,7 +533,7 @@ export function EventCanvas({
             if (delta[e.key]) {
               e.preventDefault();
               const [x, y] = delta[e.key];
-              setPan({ x: pan.x + x, y: pan.y + y });
+              setPan((p) => ({ x: p.x + x, y: p.y + y }));
             }
           }}
         />
@@ -248,193 +544,34 @@ export function EventCanvas({
         )}
 
         <div
-          className="pointer-events-none absolute left-0 top-0 origin-top-left"
-          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+          className={`pointer-events-none absolute left-0 top-0 origin-top-left ${
+            isPanning ? 'will-change-transform' : ''
+          }`}
+          style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }}
         >
-          {entry.boxes.map((box) => (
-            <article
-              key={box.id}
-              className="pointer-events-auto absolute w-[285px] rounded-xl border border-cyan/45 bg-[#121e30]/95 shadow-xl backdrop-blur-md"
-              style={{ left: box.x, top: box.y }}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const id = e.dataTransfer.getData('text/asuna-item');
-                if (id) shiftItem(id, box.id);
-              }}
-            >
-              <div className="flex items-center gap-1 border-b border-line px-1.5">
-                <button
-                  className={`${iconButton} touch-none cursor-grab`}
-                  aria-label={`Mover ${box.title} con las flechas`}
-                  onPointerDown={(e) => start(e, box)}
-                  onPointerMove={move}
-                  onPointerUp={end}
-                  onLostPointerCapture={end}
-                  onKeyDown={(e) => {
-                    const d: Record<string, [number, number]> = {
-                      ArrowLeft: [-16, 0],
-                      ArrowRight: [16, 0],
-                      ArrowUp: [0, -16],
-                      ArrowDown: [0, 16],
-                    };
-                    if (d[e.key]) {
-                      e.preventDefault();
-                      boxUpdate(box.id, (b) => ({
-                        ...b,
-                        x: b.x + d[e.key][0],
-                        y: b.y + d[e.key][1],
-                      }));
-                    }
-                  }}
-                >
-                  <Icon name="grip" />
-                </button>
-                <input
-                  className="min-h-11 min-w-0 flex-1 rounded bg-transparent px-1 font-display text-lg font-bold text-ink"
-                  aria-label="Título de la caja"
-                  value={box.title}
-                  onChange={(e) =>
-                    boxUpdate(box.id, (b) => ({ ...b, title: e.target.value }))
-                  }
-                />
-                <button
-                  className={iconButton}
-                  aria-label="Añadir elemento"
-                  title="Añadir Tag/Tarjeta"
-                  onClick={() => {
-                    setNewTagKind('note');
-                    setItemBox(box.id);
-                  }}
-                >
-                  <Icon name="plus" />
-                </button>
-                <button
-                  className={`${iconButton} hover:text-[#ff6b81]`}
-                  aria-label="Eliminar caja"
-                  title="Eliminar caja"
-                  onClick={() => deleteBox(box.id)}
-                >
-                  <Icon name="close" size={15} />
-                </button>
-              </div>
-
-              <ul className="max-h-72 space-y-2 overflow-auto p-3">
-                {box.items.map((item) => (
-                  <li
-                    key={item.id}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('text/asuna-item', item.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                    }}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const id = e.dataTransfer.getData('text/asuna-item');
-                      if (id) shiftItem(id, box.id, item.id);
-                    }}
-                    onKeyDown={(e) => {
-                      if (
-                        !e.altKey ||
-                        !['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(
-                          e.key
-                        )
-                      )
-                        return;
-                      e.preventDefault();
-                      const pos = box.items.indexOf(item);
-                      const column = entry.boxes.indexOf(box);
-                      if (e.key === 'ArrowUp' && pos > 0)
-                        shiftItem(item.id, box.id, box.items[pos - 1].id);
-                      if (e.key === 'ArrowDown' && pos < box.items.length - 1)
-                        shiftItem(item.id, box.id, box.items[pos + 2]?.id);
-                      if (e.key === 'ArrowRight' && entry.boxes[column + 1])
-                        shiftItem(item.id, entry.boxes[column + 1].id);
-                      if (e.key === 'ArrowLeft' && entry.boxes[column - 1])
-                        shiftItem(item.id, entry.boxes[column - 1].id);
-                    }}
-                    tabIndex={0}
-                    aria-label={`${item.text}. Usa Alt y las flechas para mover.`}
-                    className={`group flex cursor-grab items-center gap-1 rounded-md border bg-[#0e1828] text-sm ${
-                      item.kind === 'priority'
-                        ? 'border-amber/75 shadow-[inset_0_0_12px_#ff9f1c18]'
-                        : item.kind === 'task'
-                        ? item.done
-                          ? 'border-[#4ce4b1]/70'
-                          : 'border-cyan/65'
-                        : item.kind === 'link'
-                        ? 'border-[#38bdf8]/65 bg-[#0d1f33]'
-                        : 'border-[#617187]'
-                    }`}
-                  >
-                    {item.kind === 'task' && (
-                      <label className="flex size-10 shrink-0 cursor-pointer items-center justify-center">
-                        <input
-                          className="size-4 accent-[#4ce4b1]"
-                          type="checkbox"
-                          aria-label={item.text}
-                          checked={!!item.done}
-                          onChange={() =>
-                            boxUpdate(box.id, (b) => ({
-                              ...b,
-                              items: b.items.map((i) =>
-                                i.id === item.id ? { ...i, done: !i.done } : i
-                              ),
-                            }))
-                          }
-                        />
-                      </label>
-                    )}
-
-                    <div
-                      className={`min-w-0 flex-1 break-words py-2 ${
-                        item.kind === 'task'
-                          ? item.done
-                            ? 'text-[#80eac4] line-through'
-                            : 'text-ink'
-                          : 'pl-3'
-                      } ${item.kind === 'priority' ? 'text-[#ffd090]' : ''}`}
-                    >
-                      <span>{item.text}</span>
-                      {item.kind === 'priority' && item.alertAt && (
-                        <span className="mt-1 flex items-center gap-1 font-mono text-[11px] text-amber">
-                          <Icon name="bell" size={12} /> Alerta: {item.alertAt}
-                        </span>
-                      )}
-                      {item.kind === 'link' && item.url && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenLink(item.url)}
-                          className="mt-1 flex items-center gap-1 font-mono text-[11px] text-cyan underline hover:text-[#83ebfc]"
-                        >
-                          <Icon name="link" size={12} /> Abrir enlace
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        boxUpdate(box.id, (b) => ({
-                          ...b,
-                          items: b.items.filter((i) => i.id !== item.id),
-                        }))
-                      }
-                      aria-label="Eliminar tarjeta"
-                      className="opacity-0 transition group-hover:opacity-100 px-1 text-muted hover:text-[#ff6b81]"
-                    >
-                      <Icon name="close" size={13} />
-                    </button>
-                    <span className="px-1.5 text-muted">
-                      <Icon name="grip" size={14} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
+          {entry.boxes.map((box) => {
+            const isDragging = dragBoxPos?.id === box.id;
+            const displayX = isDragging ? dragBoxPos.x : box.x;
+            const displayY = isDragging ? dragBoxPos.y : box.y;
+            return (
+              <CanvasBoxCard
+                key={box.id}
+                box={box}
+                displayX={displayX}
+                displayY={displayY}
+                isDragging={isDragging}
+                onStartDrag={start}
+                onMoveDrag={move}
+                onEndDrag={end}
+                onBoxUpdate={boxUpdate}
+                onDeleteBox={deleteBox}
+                onOpenAddModal={handleOpenAddModal}
+                onShiftItem={shiftItem}
+                onKeyMoveItem={handleKeyMoveItem}
+                onOpenLink={handleOpenLink}
+              />
+            );
+          })}
         </div>
 
         <div className="absolute bottom-3 right-3 flex items-center rounded-lg border border-line bg-[#121e30]">
@@ -547,4 +684,4 @@ export function EventCanvas({
       )}
     </section>
   );
-}
+});

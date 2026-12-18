@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { FormEvent } from 'react';
 import type { AsunaEvent, EventCategory, Kind } from '../../types/models';
 import {
@@ -19,7 +20,7 @@ import {
   uid,
 } from '../ui/CardinalPrimitives';
 
-export function EventList({
+export const EventList = memo(function EventList({
   entries,
   onOpen,
   empty,
@@ -74,9 +75,9 @@ export function EventList({
       {empty}
     </p>
   );
-}
+});
 
-export function Calendar({
+export const Calendar = memo(function Calendar({
   month,
   setMonth,
   selected,
@@ -277,7 +278,7 @@ export function Calendar({
       </div>
     </section>
   );
-}
+});
 
 export function EventForm({
   initial,

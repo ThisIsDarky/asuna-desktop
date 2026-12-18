@@ -64,6 +64,7 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: true,
     },
   });
 
@@ -139,6 +140,7 @@ function createOrFocusStickyWindow(
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: true,
     },
   });
 
@@ -153,20 +155,35 @@ function createOrFocusStickyWindow(
     });
   }
 
-  // Notificar cambios de coordenadas cuando el usuario mueve o redimensiona la Sticky Note
+  // Notificar cambios de coordenadas con debounce (250ms) cuando el usuario mueve o redimensiona la Sticky Note
+  let boundsTimer: NodeJS.Timeout | null = null;
   const emitBoundsUpdate = () => {
     if (stickyWin.isDestroyed()) return;
-    const currentBounds = stickyWin.getBounds();
-    mainWindow?.webContents.send('sticky:bounds-changed', {
-      noteId,
-      bounds: currentBounds,
-    });
+    if (boundsTimer) clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => {
+      if (stickyWin.isDestroyed()) return;
+      const currentBounds = stickyWin.getBounds();
+      mainWindow?.webContents.send('sticky:bounds-changed', {
+        noteId,
+        bounds: currentBounds,
+      });
+    }, 250);
   };
 
   stickyWin.on('moved', emitBoundsUpdate);
   stickyWin.on('resized', emitBoundsUpdate);
 
+  // Ocultar y reutilizar la instancia en memoria en lugar de destruirla para re-apertura instantánea (<15ms)
+  stickyWin.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      stickyWin.hide();
+      mainWindow?.webContents.send('sticky:closed', { noteId });
+    }
+  });
+
   stickyWin.on('closed', () => {
+    if (boundsTimer) clearTimeout(boundsTimer);
     stickyWindows.delete(noteId);
     mainWindow?.webContents.send('sticky:closed', { noteId });
   });
@@ -261,13 +278,13 @@ function registerIpcHandlers() {
     }
   );
 
-  // 2. Cerrar una Sticky Note flotante específica
+  // 2. Ocultar una Sticky Note flotante específica (reutilizable en memoria)
   ipcMain.handle('sticky:close', async (_event, payload: { noteId: string }) => {
     const win = stickyWindows.get(payload.noteId);
     if (win && !win.isDestroyed()) {
-      win.close();
+      win.hide();
     }
-    stickyWindows.delete(payload.noteId);
+    mainWindow?.webContents.send('sticky:closed', { noteId: payload.noteId });
     return { ok: true };
   });
 

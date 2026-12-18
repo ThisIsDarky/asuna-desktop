@@ -20,6 +20,11 @@ import { dateKey, parseDay } from '../components/ui/CardinalPrimitives';
 const STORAGE_EVENTS_KEY = 'asuna_v2_events';
 const STORAGE_NOTES_KEY = 'asuna_v2_notes';
 
+// Timers de debounce para evitar escrituras síncronas en localStorage y llamadas a Firestore en cada tecla/frame
+const eventPersistTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const notePersistTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const noteIpcTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
 export function createSeedEvents(now: Date): AsunaEvent[] {
   const date = dateKey(now);
   const userId = 'local-user';
@@ -458,29 +463,49 @@ export const useAsunaStore = create<AsunaState>((set, get) => ({
       userId: get().userId,
       updatedAt: Date.now(),
     };
+
+    // 1. Actualización optimista inmediata en memoria (0ms, sin bloquear el hilo con JSON.stringify en cada frame)
     set((state) => {
       const exists = state.entries.some((e) => e.id === updated.id);
       const next = exists
         ? state.entries.map((e) => (e.id === updated.id ? updated : e))
         : [...state.entries, updated];
-      localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(next));
       return { entries: next };
     });
 
-    if (isFirebaseConfigured && db && auth?.currentUser) {
-      try {
-        await setDoc(
-          doc(db, 'users', auth.currentUser.uid, 'events', updated.id),
-          updated,
-          { merge: true }
-        );
-      } catch (err) {
-        console.warn('[Firestore Offline] Evento guardado en caché local:', err);
-      }
-    }
+    // 2. Persistencia con debounce (300ms) en localStorage + Firestore
+    const prevTimer = eventPersistTimers.get(updated.id);
+    if (prevTimer) clearTimeout(prevTimer);
+
+    eventPersistTimers.set(
+      updated.id,
+      setTimeout(async () => {
+        eventPersistTimers.delete(updated.id);
+        try {
+          localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(get().entries));
+        } catch {}
+
+        if (isFirebaseConfigured && db && auth?.currentUser) {
+          try {
+            await setDoc(
+              doc(db, 'users', auth.currentUser.uid, 'events', updated.id),
+              updated,
+              { merge: true }
+            );
+          } catch (err) {
+            console.warn('[Firestore Offline] Evento guardado en caché local:', err);
+          }
+        }
+      }, 300)
+    );
   },
 
   deleteEvent: async (eventId) => {
+    const pending = eventPersistTimers.get(eventId);
+    if (pending) {
+      clearTimeout(pending);
+      eventPersistTimers.delete(eventId);
+    }
     set((state) => {
       const next = state.entries.filter((e) => e.id !== eventId);
       localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(next));
@@ -503,34 +528,56 @@ export const useAsunaStore = create<AsunaState>((set, get) => ({
       updatedAt: Date.now(),
     };
 
+    // 1. Actualización instantánea en memoria (0ms)
     set((state) => {
       const exists = state.notes.some((n) => n.id === updated.id);
       const next = exists
         ? state.notes.map((n) => (n.id === updated.id ? updated : n))
         : [...state.notes, updated];
-      localStorage.setItem(STORAGE_NOTES_KEY, JSON.stringify(next));
       return { notes: next };
     });
 
+    // 2. Broadcast IPC con debounce corto (120ms) para sincronizar con StickyNoteWindow sin saturar el puente IPC
     if (!fromExternalIpc && window.asunaAPI) {
-      void window.asunaAPI.broadcastNoteUpdate({
-        noteId: updated.id,
-        title: updated.title,
-        text: updated.text,
-      });
+      const prevIpc = noteIpcTimers.get(updated.id);
+      if (prevIpc) clearTimeout(prevIpc);
+      noteIpcTimers.set(
+        updated.id,
+        setTimeout(() => {
+          noteIpcTimers.delete(updated.id);
+          void window.asunaAPI?.broadcastNoteUpdate({
+            noteId: updated.id,
+            title: updated.title,
+            text: updated.text,
+          });
+        }, 120)
+      );
     }
 
-    if (isFirebaseConfigured && db && auth?.currentUser) {
-      try {
-        await setDoc(
-          doc(db, 'users', auth.currentUser.uid, 'quickNotes', updated.id),
-          updated,
-          { merge: true }
-        );
-      } catch (err) {
-        console.warn('[Firestore Offline] Nota guardada en caché local:', err);
-      }
-    }
+    // 3. Persistencia con debounce (350ms) en localStorage + Firestore
+    const prevPersist = notePersistTimers.get(updated.id);
+    if (prevPersist) clearTimeout(prevPersist);
+    notePersistTimers.set(
+      updated.id,
+      setTimeout(async () => {
+        notePersistTimers.delete(updated.id);
+        try {
+          localStorage.setItem(STORAGE_NOTES_KEY, JSON.stringify(get().notes));
+        } catch {}
+
+        if (isFirebaseConfigured && db && auth?.currentUser) {
+          try {
+            await setDoc(
+              doc(db, 'users', auth.currentUser.uid, 'quickNotes', updated.id),
+              updated,
+              { merge: true }
+            );
+          } catch (err) {
+            console.warn('[Firestore Offline] Nota guardada en caché local:', err);
+          }
+        }
+      }, 350)
+    );
   },
 
   deleteNote: async (noteId) => {
