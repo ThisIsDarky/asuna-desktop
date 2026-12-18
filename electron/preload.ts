@@ -83,6 +83,24 @@ const asunaAPI = {
   openExternalUrl: (url: string) => ipcRenderer.invoke('system:open-external', url),
 
   showMainWindow: () => ipcRenderer.invoke('window:show-main'),
+
+  // Controles de la Barra de Título Frameless
+  minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
+
+  maximizeWindow: () => ipcRenderer.invoke('window:maximize'),
+
+  closeWindow: () => ipcRenderer.invoke('window:close'),
+
+  onMaximizeChange: (callback: (payload: { isMaximized: boolean }) => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { isMaximized: boolean }
+    ) => callback(payload);
+    ipcRenderer.on('window:maximized-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('window:maximized-changed', listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('asunaAPI', asunaAPI);

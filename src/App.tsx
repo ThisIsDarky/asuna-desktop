@@ -32,6 +32,7 @@ import {
 import { Calendar, EventForm, EventList } from './components/calendar/CalendarView';
 import { EventCanvas } from './components/canvas/EventCanvas';
 import { NoteEditor, StickyNoteWindow } from './components/notes/StickyNoteWindow';
+import { TitleBar } from './components/layout/TitleBar';
 
 const navigation = [
   { title: 'Calendario', icon: 'calendar' },
@@ -240,10 +241,11 @@ function MainCardinalWorkspace() {
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_66%_0%,#152237_0%,#0b111d_62%)] text-ink">
-      <div className="mx-auto grid min-h-screen max-w-[1920px] grid-cols-1 md:grid-cols-[198px_minmax(0,1fr)] xl:grid-cols-[224px_minmax(0,1fr)]">
-        <aside className="z-30 flex min-w-0 flex-col border-b border-line bg-[#0d1523]/95 md:sticky md:top-0 md:h-screen md:border-r md:border-b-0">
-          <div className="flex h-[70px] shrink-0 items-center gap-3 px-4 md:h-[79px] md:px-5 xl:px-6">
+    <div className="flex h-screen flex-col overflow-hidden bg-[radial-gradient(ellipse_at_66%_0%,#152237_0%,#0b111d_62%)] text-ink">
+      <TitleBar />
+      <div className="mx-auto grid min-h-0 w-full max-w-[1920px] flex-1 grid-cols-1 overflow-hidden md:grid-cols-[198px_minmax(0,1fr)] xl:grid-cols-[224px_minmax(0,1fr)]">
+        <aside className="z-30 flex min-w-0 flex-col border-b border-line bg-[#0d1523]/95 md:h-full md:overflow-y-auto md:border-r md:border-b-0">
+          <div className="flex h-[64px] shrink-0 items-center gap-3 px-4 md:h-[70px] md:px-5 xl:px-6">
             <Mark />
             <div>
               <div className="font-display text-[28px] leading-[.85] font-bold tracking-[.22em]">
@@ -323,8 +325,8 @@ function MainCardinalWorkspace() {
           </div>
         </aside>
 
-        <div className="min-w-0">
-          <header className="flex min-h-[73px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-[#0d1523]/80 px-4 py-3 sm:px-6 xl:px-8">
+        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+          <header className="flex min-h-[64px] shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-[#0d1523]/80 px-4 py-2.5 sm:px-6 xl:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <span className="hidden text-cyan sm:inline-flex">
                 <Icon
@@ -374,7 +376,7 @@ function MainCardinalWorkspace() {
           </header>
 
           <main
-            className="mx-auto max-w-[1500px] px-3 py-5 sm:px-6 xl:px-8 xl:py-6"
+            className="w-full flex-1 overflow-y-auto"
             onTouchStart={(e) => {
               if (
                 (e.target as HTMLElement).closest(
@@ -403,20 +405,21 @@ function MainCardinalWorkspace() {
               }
             }}
           >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={view + (activeEntry?.id ?? '')}
-                initial={
-                  slide
-                    ? { opacity: 0.6, x: direction === 'left' ? 14 : -14 }
-                    : false
-                }
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.22, ease: 'easeOut' }}
-              >
-                {view === 'Calendario' && (
-                  <>
-                    <section className="relative isolate mb-5 flex min-h-[163px] items-center overflow-hidden rounded-[14px] border border-[#24506a] bg-[linear-gradient(105deg,#122337_10%,#11283b_57%,#0a2232_100%)] px-5 py-5 sm:px-7">
+            <div className="mx-auto max-w-[1500px] px-3 py-4 sm:px-6 xl:px-8 xl:py-4">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={view + (activeEntry?.id ?? '')}
+                  initial={
+                    slide
+                      ? { opacity: 0.6, x: direction === 'left' ? 14 : -14 }
+                      : false
+                  }
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                >
+                  {view === 'Calendario' && (
+                    <>
+                      <section className="relative isolate mb-4 flex min-h-[144px] items-center overflow-hidden rounded-[14px] border border-[#24506a] bg-[linear-gradient(105deg,#122337_10%,#11283b_57%,#0a2232_100%)] px-5 py-4 sm:px-7">
                       <Orbital />
                       <div className="absolute inset-0 bg-[linear-gradient(90deg,#122337_0%,#122337_24%,transparent_90%)] lg:bg-[linear-gradient(90deg,#122337_0%,#122337_27%,transparent_70%)]" />
                       <span
@@ -748,7 +751,7 @@ function MainCardinalWorkspace() {
               </motion.div>
             </AnimatePresence>
 
-            <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line py-3">
+            <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5">
               <span className={`${small} flex items-center gap-2 text-muted`}>
                 <span className="size-1.5 rounded-full bg-[#72edc4]" /> SISTEMA
                 OPERATIVO
@@ -757,6 +760,7 @@ function MainCardinalWorkspace() {
                 CARDINAL SYSTEM <span className="text-cyan">//</span> ASUNA v2.0
               </span>
             </footer>
+            </div>
           </main>
         </div>
       </div>

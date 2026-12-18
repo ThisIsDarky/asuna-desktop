@@ -54,6 +54,8 @@ function createMainWindow() {
     height: 900,
     minWidth: 960,
     minHeight: 640,
+    frame: false,
+    titleBarStyle: 'hidden',
     backgroundColor: '#0b101b',
     icon: getAppIcon(),
     autoHideMenuBar: true,
@@ -68,6 +70,14 @@ function createMainWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
+  });
+
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window:maximized-changed', { isMaximized: true });
+  });
+
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window:maximized-changed', { isMaximized: false });
   });
 
   // Minimizar a la bandeja del sistema (Tray) al cerrar en lugar de terminar el proceso
@@ -326,6 +336,27 @@ function registerIpcHandlers() {
   ipcMain.handle('window:show-main', async () => {
     mainWindow?.show();
     mainWindow?.focus();
+    return { ok: true };
+  });
+
+  // 8. Controles de la Barra de Título Personalizada (Frameless Window)
+  ipcMain.handle('window:minimize', async () => {
+    mainWindow?.minimize();
+    return { ok: true };
+  });
+
+  ipcMain.handle('window:maximize', async () => {
+    if (!mainWindow) return { ok: false, isMaximized: false };
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+    return { ok: true, isMaximized: mainWindow.isMaximized() };
+  });
+
+  ipcMain.handle('window:close', async () => {
+    mainWindow?.close();
     return { ok: true };
   });
 }

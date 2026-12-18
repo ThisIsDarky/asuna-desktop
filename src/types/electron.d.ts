@@ -25,6 +25,12 @@ export interface AsunaElectronAPI {
   }) => Promise<{ ok: boolean; reason?: string }>;
   openExternalUrl: (url: string) => Promise<{ ok: boolean; error?: string }>;
   showMainWindow: () => Promise<{ ok: boolean }>;
+  minimizeWindow: () => Promise<{ ok: boolean }>;
+  maximizeWindow: () => Promise<{ ok: boolean; isMaximized: boolean }>;
+  closeWindow: () => Promise<{ ok: boolean }>;
+  onMaximizeChange: (
+    callback: (payload: { isMaximized: boolean }) => void
+  ) => () => void;
 }
 
 declare global {

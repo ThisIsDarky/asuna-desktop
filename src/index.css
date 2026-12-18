@@ -35,12 +35,41 @@
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 216, 255, 0.35) #0b101b;
+  }
+
+  /* Scrollbar personalizado estilo Cardinal UI (SAO) */
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #0b101b;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 9999px;
+    border: 1px solid rgba(0, 216, 255, 0.35);
+    box-shadow: 0 0 6px rgba(0, 216, 255, 0.2);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #00d8ff;
+    border-color: #82efff;
+    box-shadow: 0 0 10px rgba(0, 216, 255, 0.65);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
   }
 
   body {
     background: #0b101b;
     color: #f8fafc;
-    overflow-x: hidden;
+    overflow: hidden;
   }
 
   /* Soporte para ventanas flotantes translúcidas (Sticky Notes en Electron) */
