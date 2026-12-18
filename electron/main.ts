@@ -55,13 +55,12 @@ function createMainWindow() {
     minWidth: 960,
     minHeight: 640,
     frame: false,
-    titleBarStyle: 'hidden',
     backgroundColor: '#0b101b',
     icon: getAppIcon(),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.mjs'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -136,7 +135,7 @@ function createOrFocusStickyWindow(
     backgroundColor: '#00000000',
     icon: getAppIcon(),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.mjs'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -340,23 +339,26 @@ function registerIpcHandlers() {
   });
 
   // 8. Controles de la Barra de Título Personalizada (Frameless Window)
-  ipcMain.handle('window:minimize', async () => {
-    mainWindow?.minimize();
+  ipcMain.handle('window:minimize', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+    win?.minimize();
     return { ok: true };
   });
 
-  ipcMain.handle('window:maximize', async () => {
-    if (!mainWindow) return { ok: false, isMaximized: false };
-    if (mainWindow.isMaximized()) {
-      mainWindow.unmaximize();
+  ipcMain.handle('window:maximize', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+    if (!win) return { ok: false, isMaximized: false };
+    if (win.isMaximized()) {
+      win.unmaximize();
     } else {
-      mainWindow.maximize();
+      win.maximize();
     }
-    return { ok: true, isMaximized: mainWindow.isMaximized() };
+    return { ok: true, isMaximized: win.isMaximized() };
   });
 
-  ipcMain.handle('window:close', async () => {
-    mainWindow?.close();
+  ipcMain.handle('window:close', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+    win?.close();
     return { ok: true };
   });
 }

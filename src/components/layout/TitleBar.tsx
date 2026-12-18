@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
+
+const dragStyle = { WebkitAppRegion: 'drag' } as CSSProperties;
+const noDragStyle = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 
 export function TitleBar() {
   const [isMaximized, setIsMaximized] = useState(false);
@@ -32,24 +36,29 @@ export function TitleBar() {
     <div
       role="banner"
       aria-label="Barra de ventana Asuna Cardinal"
-      className="app-drag-region z-50 flex h-[34px] w-full shrink-0 select-none items-center justify-between border-b border-[#1c2b40] bg-[#0b101b]/95 px-3 backdrop-blur-md"
+      style={dragStyle}
+      className="app-drag-region z-50 flex h-[34px] w-full shrink-0 select-none items-center justify-between border-b border-[#1c2b40] bg-[#0b101b]/95 pl-3 backdrop-blur-md"
     >
       {/* Identificador sutil de sistema al estilo Cardinal UI */}
-      <div className="flex items-center gap-2">
+      <div className="pointer-events-none flex items-center gap-2">
         <span className="size-1.5 rounded-full bg-cyan shadow-[0_0_7px_#00d8ff]" />
         <span className="font-mono text-[11px] font-medium tracking-[.16em] text-muted">
           ASUNA <span className="text-cyan">//</span> CARDINAL SYSTEM
         </span>
       </div>
 
-      {/* Controles de ventana (no-drag) */}
-      <div className="app-no-drag -mr-3 flex h-full items-stretch">
+      {/* Controles de ventana (no-drag explícito en contenedor y botones) */}
+      <div
+        style={noDragStyle}
+        className="app-no-drag flex h-full items-stretch"
+      >
         <button
           type="button"
+          style={noDragStyle}
           onClick={handleMinimize}
           aria-label="Minimizar ventana"
           title="Minimizar"
-          className="inline-flex w-11 items-center justify-center text-muted transition hover:bg-cyan/12 hover:text-cyan focus-visible:outline-none"
+          className="app-no-drag inline-flex w-11 cursor-pointer items-center justify-center text-muted transition hover:bg-cyan/15 hover:text-cyan focus-visible:outline-none"
         >
           <svg
             aria-hidden="true"
@@ -60,6 +69,7 @@ export function TitleBar() {
             stroke="currentColor"
             strokeWidth="1.4"
             strokeLinecap="round"
+            className="pointer-events-none"
           >
             <path d="M2 6h8" />
           </svg>
@@ -67,10 +77,11 @@ export function TitleBar() {
 
         <button
           type="button"
+          style={noDragStyle}
           onClick={() => void handleMaximize()}
           aria-label={isMaximized ? 'Restaurar ventana' : 'Maximizar ventana'}
           title={isMaximized ? 'Restaurar' : 'Maximizar'}
-          className="inline-flex w-11 items-center justify-center text-muted transition hover:bg-cyan/12 hover:text-cyan focus-visible:outline-none"
+          className="app-no-drag inline-flex w-11 cursor-pointer items-center justify-center text-muted transition hover:bg-cyan/15 hover:text-cyan focus-visible:outline-none"
         >
           {isMaximized ? (
             <svg
@@ -82,6 +93,7 @@ export function TitleBar() {
               stroke="currentColor"
               strokeWidth="1.3"
               strokeLinejoin="round"
+              className="pointer-events-none"
             >
               <rect x="2" y="4" width="6" height="6" rx="0.8" />
               <path d="M4 4V2.8A.8.8 0 0 1 4.8 2h4.4a.8.8 0 0 1 .8.8v4.4a.8.8 0 0 1-.8.8H8" />
@@ -95,6 +107,7 @@ export function TitleBar() {
               fill="none"
               stroke="currentColor"
               strokeWidth="1.3"
+              className="pointer-events-none"
             >
               <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" />
             </svg>
@@ -103,10 +116,11 @@ export function TitleBar() {
 
         <button
           type="button"
+          style={noDragStyle}
           onClick={handleClose}
           aria-label="Cerrar a segundo plano"
           title="Cerrar (Minimizar a bandeja)"
-          className="inline-flex w-11 items-center justify-center text-muted transition hover:bg-[#e11d48]/80 hover:text-white focus-visible:outline-none"
+          className="app-no-drag inline-flex w-11 cursor-pointer items-center justify-center text-muted transition hover:bg-[#e11d48]/85 hover:text-white focus-visible:outline-none"
         >
           <svg
             aria-hidden="true"
@@ -117,6 +131,7 @@ export function TitleBar() {
             stroke="currentColor"
             strokeWidth="1.4"
             strokeLinecap="round"
+            className="pointer-events-none"
           >
             <path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" />
           </svg>
