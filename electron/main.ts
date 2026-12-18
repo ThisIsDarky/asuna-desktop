@@ -26,6 +26,7 @@ export const VITE_PUBLIC = VITE_DEV_SERVER_URL
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
+const startHidden = process.argv.includes('--hidden');
 
 // Registro de ventanas secundarias Sticky Notes (Always-on-Top) indexadas por noteId
 const stickyWindows = new Map<string, BrowserWindow>();
@@ -69,7 +70,9 @@ function createMainWindow() {
   });
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
+    if (!startHidden) {
+      mainWindow?.show();
+    }
   });
 
   mainWindow.on('maximize', () => {
@@ -378,6 +381,36 @@ function registerIpcHandlers() {
     win?.close();
     return { ok: true };
   });
+
+  // 9. Inicio automático con Windows (Auto-launch en segundo plano con --hidden)
+  ipcMain.handle('app:getAutoLaunch', async () => {
+    try {
+      const settings = app.getLoginItemSettings({ args: ['--hidden'] });
+      return { ok: true, openAtLogin: settings.openAtLogin };
+    } catch {
+      return { ok: false, openAtLogin: false };
+    }
+  });
+
+  ipcMain.handle(
+    'app:setAutoLaunch',
+    async (_event, payload: { openAtLogin: boolean }) => {
+      try {
+        app.setLoginItemSettings({
+          openAtLogin: Boolean(payload.openAtLogin),
+          args: ['--hidden'],
+        });
+        const updated = app.getLoginItemSettings({ args: ['--hidden'] });
+        return { ok: true, openAtLogin: updated.openAtLogin };
+      } catch (err) {
+        return {
+          ok: false,
+          openAtLogin: false,
+          error: err instanceof Error ? err.message : 'No se pudo configurar Auto-Launch',
+        };
+      }
+    }
+  );
 }
 
 // Ciclo de vida de la aplicación Electron

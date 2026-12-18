@@ -101,6 +101,12 @@ const asunaAPI = {
       ipcRenderer.removeListener('window:maximized-changed', listener);
     };
   },
+
+  // Inicio automático con el sistema operativo (Auto-launch)
+  getAutoLaunch: () => ipcRenderer.invoke('app:getAutoLaunch'),
+
+  setAutoLaunch: (openAtLogin: boolean) =>
+    ipcRenderer.invoke('app:setAutoLaunch', { openAtLogin }),
 };
 
 contextBridge.exposeInMainWorld('asunaAPI', asunaAPI);

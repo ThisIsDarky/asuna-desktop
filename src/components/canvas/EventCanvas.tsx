@@ -229,11 +229,13 @@ const CanvasBoxCard = memo(function CanvasBoxCard({
 export const EventCanvas = memo(function EventCanvas({
   entry,
   update,
+  onEditEvent,
   onDeleteEvent,
   back,
 }: {
   entry: AsunaEvent;
   update: (entry: AsunaEvent) => void;
+  onEditEvent: (entry: AsunaEvent) => void;
   onDeleteEvent: (eventId: string) => void;
   back: () => void;
 }) {
@@ -252,6 +254,56 @@ export const EventCanvas = memo(function EventCanvas({
 
   const entryRef = useRef(entry);
   entryRef.current = entry;
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * Calcula el Bounding Box (minX, minY, maxX, maxY) de todas las cajas visibles
+   * y ajusta zoom + pan suavemente para encuadrarlas en pantalla ("Fit to screen").
+   */
+  const handleFitToScreen = useCallback(() => {
+    const boxes = entryRef.current.boxes;
+    const viewport = viewportRef.current;
+    if (!boxes.length || !viewport) {
+      setPan({ x: 0, y: 0 });
+      setZoom(1);
+      return;
+    }
+
+    const BOX_WIDTH = 285;
+    const PADDING = 48;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const box of boxes) {
+      const approxHeight = 64 + Math.min(box.items.length, 5) * 48;
+      if (box.x < minX) minX = box.x;
+      if (box.y < minY) minY = box.y;
+      if (box.x + BOX_WIDTH > maxX) maxX = box.x + BOX_WIDTH;
+      if (box.y + approxHeight > maxY) maxY = box.y + approxHeight;
+    }
+
+    const contentW = Math.max(1, maxX - minX);
+    const contentH = Math.max(1, maxY - minY);
+    const viewW = viewport.clientWidth;
+    const viewH = viewport.clientHeight;
+
+    const scaleX = (viewW - PADDING * 2) / contentW;
+    const scaleY = (viewH - PADDING * 2) / contentH;
+    const nextZoom = Number(
+      Math.min(1.4, Math.max(0.5, Math.min(scaleX, scaleY))).toFixed(2)
+    );
+
+    const centerX = minX + contentW / 2;
+    const centerY = minY + contentH / 2;
+    const nextPanX = Math.round(viewW / 2 - centerX * nextZoom);
+    const nextPanY = Math.round(viewH / 2 - centerY * nextZoom);
+
+    setZoom(nextZoom);
+    setPan({ x: nextPanX, y: nextPanY });
+  }, []);
 
   const movement = useRef<{
     id?: string;
@@ -470,6 +522,14 @@ export const EventCanvas = memo(function EventCanvas({
           <h2 className="break-words font-display text-3xl font-bold">{entry.title}</h2>
         </div>
         <button
+          type="button"
+          className={secondary}
+          onClick={() => onEditEvent(entry)}
+          title="Editar detalles del evento"
+        >
+          <Icon name="edit" size={16} /> Editar
+        </button>
+        <button
           className={`${secondary} hover:border-[#ff6b81]/60 hover:text-[#ff6b81]`}
           onClick={() => {
             onDeleteEvent(entry.id);
@@ -506,6 +566,7 @@ export const EventCanvas = memo(function EventCanvas({
       </div>
 
       <div
+        ref={viewportRef}
         className="relative h-[max(470px,61vh)] overflow-hidden bg-[#0c1523]"
         style={{
           backgroundImage:
@@ -594,7 +655,16 @@ export const EventCanvas = memo(function EventCanvas({
           </button>
           <button
             className={iconButton}
-            aria-label="Restablecer lienzo"
+            aria-label="Encuadrar todas las cajas (Fit to screen)"
+            title="Encuadrar todas las cajas (Fit to screen)"
+            onClick={handleFitToScreen}
+          >
+            <Icon name="fit" />
+          </button>
+          <button
+            className={iconButton}
+            aria-label="Restablecer lienzo (100%)"
+            title="Restablecer lienzo (100%)"
             onClick={() => {
               setPan({ x: 0, y: 0 });
               setZoom(1);

@@ -31,6 +31,10 @@ export interface AsunaElectronAPI {
   onMaximizeChange: (
     callback: (payload: { isMaximized: boolean }) => void
   ) => () => void;
+  getAutoLaunch: () => Promise<{ ok: boolean; openAtLogin: boolean }>;
+  setAutoLaunch: (
+    openAtLogin: boolean
+  ) => Promise<{ ok: boolean; openAtLogin: boolean; error?: string }>;
 }
 
 declare global {

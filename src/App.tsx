@@ -7,7 +7,7 @@ import {
   auth,
   isFirebaseConfigured,
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
+  registerOrLinkAccount,
   signOut,
 } from './services/firebase';
 import {
@@ -33,6 +33,7 @@ import { Calendar, EventForm, EventList } from './components/calendar/CalendarVi
 import { EventCanvas } from './components/canvas/EventCanvas';
 import { NoteEditor, StickyNoteWindow } from './components/notes/StickyNoteWindow';
 import { TitleBar } from './components/layout/TitleBar';
+import { CommandPalette } from './components/search/CommandPalette';
 
 const navigation = [
   { title: 'Calendario', icon: 'calendar' },
@@ -113,6 +114,8 @@ function MainCardinalWorkspace() {
   const upsertNote = useAsunaStore((s) => s.upsertNote);
   const deleteNote = useAsunaStore((s) => s.deleteNote);
   const setPinnedNoteId = useAsunaStore((s) => s.setPinnedNoteId);
+  const exportBackupData = useAsunaStore((s) => s.exportBackupData);
+  const importBackupData = useAsunaStore((s) => s.importBackupData);
 
   const [today, setToday] = useState(() => dateKey(new Date()));
   const [view, setView] = useState<View>('Calendario');
@@ -121,11 +124,17 @@ function MainCardinalWorkspace() {
   const [filters, setFilters] = useState<Kind[]>(['event', 'task', 'priority']);
   const [active, setActive] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<AsunaEvent | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [splash, setSplash] = useState(true);
   const [slide, setSlide] = useState(true);
   const [direction, setDirection] = useState<'left' | 'right'>('left');
   const [showClock, setShowClock] = useState(true);
+  const [autoLaunch, setAutoLaunch] = useState(false);
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [backupStatusMsg, setBackupStatusMsg] = useState<string | null>(null);
   const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [pipRoot, setPipRoot] = useState<HTMLElement | null>(null);
   const pipWindow = useRef<Window | null>(null);
@@ -134,6 +143,11 @@ function MainCardinalWorkspace() {
   // Inicializar sincronización Firestore Offline-First + IPC
   useEffect(() => {
     const cleanup = initRealtimeSync();
+    if (window.asunaAPI?.getAutoLaunch) {
+      void window.asunaAPI.getAutoLaunch().then((res) => {
+        if (res.ok) setAutoLaunch(res.openAtLogin);
+      });
+    }
     return cleanup;
   }, [initRealtimeSync]);
 
@@ -156,6 +170,18 @@ function MainCardinalWorkspace() {
   }, [splash]);
 
   useEffect(() => () => pipWindow.current?.close(), []);
+
+  // Atajo de teclado global dentro de la app (Ctrl+K / Cmd+K) para Búsqueda Rápida
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const go = useCallback(
     (next: View) => {
@@ -294,8 +320,12 @@ function MainCardinalWorkspace() {
 
     try {
       if (mode === 'register') {
-        await createUserWithEmailAndPassword(auth, email, password);
-        setAuthStatusMsg('Cuenta creada y sincronizada con Firestore.');
+        const { linkedFromAnonymous } = await registerOrLinkAccount(email, password);
+        setAuthStatusMsg(
+          linkedFromAnonymous
+            ? 'Cuenta anónima vinculada con éxito. Se conservaron todos tus eventos y notas.'
+            : 'Cuenta creada y sincronizada con Firestore.'
+        );
       } else {
         await signInWithEmailAndPassword(auth, email, password);
         setAuthStatusMsg('Sesión iniciada correctamente.');
@@ -303,6 +333,49 @@ function MainCardinalWorkspace() {
     } catch (err) {
       setAuthStatusMsg(
         err instanceof Error ? err.message : 'Error al autenticar con Firebase.'
+      );
+    }
+  };
+
+  const handleToggleAutoLaunch = async (enabled: boolean) => {
+    setAutoLaunch(enabled);
+    if (window.asunaAPI?.setAutoLaunch) {
+      const res = await window.asunaAPI.setAutoLaunch(enabled);
+      if (res.ok) {
+        setAutoLaunch(res.openAtLogin);
+      }
+    }
+  };
+
+  const handleExportBackup = () => {
+    const json = exportBackupData();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `asuna-backup-${today}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setBackupStatusMsg(`Respaldo exportado: asuna-backup-${today}.json`);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const { eventsCount, notesCount } = await importBackupData(text, importMode);
+      setBackupStatusMsg(
+        `Respaldo importado (${
+          importMode === 'merge' ? 'Combinado' : 'Reemplazado'
+        }): ${eventsCount} eventos y ${notesCount} notas.`
+      );
+    } catch (err) {
+      setBackupStatusMsg(
+        err instanceof Error ? err.message : 'Error al importar el archivo JSON.'
       );
     }
   };
@@ -406,6 +479,19 @@ function MainCardinalWorkspace() {
               </h1>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Búsqueda rápida (Ctrl+K)"
+                title="Búsqueda rápida (Ctrl+K)"
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-[#101c2e] px-3 text-xs text-muted transition hover:border-cyan/60 hover:text-cyan"
+              >
+                <Icon name="search" size={14} />
+                <span className="hidden sm:inline">Buscar…</span>
+                <kbd className="rounded border border-line bg-[#0b1320] px-1.5 py-0.5 font-mono text-[10px] text-cyan">
+                  Ctrl+K
+                </kbd>
+              </button>
               {showClock && <LiveClock />}
               <div className="flex min-w-[128px] items-center gap-2 border-line sm:border-l sm:pl-5">
                 <span className="text-amber">
@@ -536,6 +622,7 @@ function MainCardinalWorkspace() {
                         <EventList
                           entries={daily}
                           onOpen={open}
+                          onEdit={(ev) => setEditingEvent(ev)}
                           empty="No hay eventos para este día con los filtros activos."
                         />
                         <button
@@ -555,6 +642,7 @@ function MainCardinalWorkspace() {
                       key={activeEntry.id}
                       entry={activeEntry}
                       update={(updated) => void upsertEvent(updated)}
+                      onEditEvent={(ev) => setEditingEvent(ev)}
                       onDeleteEvent={(id) => void deleteEvent(id)}
                       back={() => setActive(null)}
                     />
@@ -591,6 +679,10 @@ function MainCardinalWorkspace() {
                             }`,
                           }))}
                         onOpen={open}
+                        onEdit={(ev) => {
+                          const original = entries.find((item) => item.id === ev.id);
+                          if (original) setEditingEvent(original);
+                        }}
                         empty="Todavía no hay eventos."
                       />
                     </section>
@@ -719,12 +811,79 @@ function MainCardinalWorkspace() {
                             />
                           </label>
                         ))}
+                        <label
+                          className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 ${secondary}`}
+                        >
+                          <span>
+                            Iniciar automáticamente con Windows (en Bandeja del Sistema)
+                          </span>
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-cyan"
+                            checked={autoLaunch}
+                            onChange={(e) =>
+                              void handleToggleAutoLaunch(e.target.checked)
+                            }
+                          />
+                        </label>
                         <button
                           className={secondary}
                           onClick={() => setSplash(true)}
                         >
                           <Icon name="activity" /> Ver secuencia de inicio (Splash)
                         </button>
+                      </div>
+
+                      {/* Respaldo manual (Exportar / Importar JSON) */}
+                      <div className="mt-6 border-t border-line pt-5">
+                        <h3 className="font-display text-2xl font-bold">
+                          Respaldo de datos (.json)
+                        </h3>
+                        <p className="mt-1 mb-4 text-sm text-muted">
+                          Exporta o restaura tus eventos, cajas, tags y notas rápidas
+                          localmente.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            className={primary}
+                            onClick={handleExportBackup}
+                          >
+                            <Icon name="download" size={16} /> Exportar respaldo (.json)
+                          </button>
+
+                          <select
+                            aria-label="Modo de importación"
+                            value={importMode}
+                            onChange={(e) =>
+                              setImportMode(e.target.value as 'merge' | 'replace')
+                            }
+                            className="min-h-11 rounded-lg border border-line bg-[#0c1524] px-3 text-sm text-ink"
+                          >
+                            <option value="merge">Combinar con datos actuales</option>
+                            <option value="replace">Reemplazar todo</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            className={secondary}
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            <Icon name="upload" size={16} /> Importar respaldo (.json)
+                          </button>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="application/json,.json"
+                            className="hidden"
+                            onChange={(e) => void handleImportFile(e)}
+                          />
+                        </div>
+                        {backupStatusMsg && (
+                          <p className="mt-3 rounded-lg border border-cyan/30 bg-cyan/10 px-3 py-2 text-xs text-cyan">
+                            {backupStatusMsg}
+                          </p>
+                        )}
                       </div>
                     </section>
 
@@ -842,11 +1001,15 @@ function MainCardinalWorkspace() {
           </div>
         ))}
 
-      {creating && (
+      {(creating || editingEvent) && (
         <EventForm
           initial={selected}
           userId={userId}
-          close={() => setCreating(false)}
+          editingEvent={editingEvent}
+          close={() => {
+            setCreating(false);
+            setEditingEvent(null);
+          }}
           submit={(entry) => {
             void upsertEvent(entry);
             select(entry.date);
@@ -855,9 +1018,22 @@ function MainCardinalWorkspace() {
               old.includes(entry.kind) ? old : [...old, entry.kind]
             );
             setCreating(false);
+            setEditingEvent(null);
           }}
         />
       )}
+
+      <CommandPalette
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        entries={entries}
+        notes={notes}
+        onOpenEvent={open}
+        onOpenNote={(note) => {
+          go('Notas rápidas');
+          setPinnedNoteId(note.id);
+        }}
+      />
 
       <AnimatePresence>
         {splash && (

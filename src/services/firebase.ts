@@ -11,6 +11,8 @@ import {
   signInAnonymously,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  linkWithCredential,
   signOut,
   onAuthStateChanged,
   type Auth,
@@ -78,9 +80,32 @@ export async function ensureAnonymousSession(): Promise<User | null> {
   }
 }
 
+/**
+ * Si el usuario actual es Anónimo, vincula su cuenta a Correo/Contraseña con linkWithCredential
+ * conservando intacto su UID y todos sus eventos/notas en Firestore.
+ * Si no hay sesión previa, crea una cuenta nueva normalmente.
+ */
+export async function registerOrLinkAccount(
+  email: string,
+  password: string
+): Promise<{ user: User; linkedFromAnonymous: boolean }> {
+  if (!auth) {
+    throw new Error('Firebase Auth no está configurado.');
+  }
+  if (auth.currentUser && auth.currentUser.isAnonymous) {
+    const credential = EmailAuthProvider.credential(email, password);
+    const result = await linkWithCredential(auth.currentUser, credential);
+    return { user: result.user, linkedFromAnonymous: true };
+  }
+  const result = await createUserWithEmailAndPassword(auth, email, password);
+  return { user: result.user, linkedFromAnonymous: false };
+}
+
 export {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  linkWithCredential,
   signOut,
   onAuthStateChanged,
 };

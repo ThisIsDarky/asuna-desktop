@@ -23,10 +23,12 @@ import {
 export const EventList = memo(function EventList({
   entries,
   onOpen,
+  onEdit,
   empty,
 }: {
   entries: AsunaEvent[];
   onOpen: (entry: AsunaEvent) => void;
+  onEdit?: (entry: AsunaEvent) => void;
   empty: string;
 }) {
   return entries.length ? (
@@ -34,10 +36,10 @@ export const EventList = memo(function EventList({
       {entries.map((entry) => {
         const cat = realmCategories[entry.category ?? 'personal'];
         return (
-          <li key={entry.id}>
+          <li key={entry.id} className="group relative flex items-stretch gap-1.5">
             <button
               onClick={() => onOpen(entry)}
-              className={`group flex min-h-[77px] w-full items-center gap-3 rounded-lg border border-line border-l-2 bg-[#101c2e] p-3 text-left transition hover:bg-[#1a2c41] ${
+              className={`flex min-h-[77px] min-w-0 flex-1 items-center gap-3 rounded-lg border border-line border-l-2 bg-[#101c2e] p-3 text-left transition hover:bg-[#1a2c41] ${
                 colors[entry.kind].border
               }`}
             >
@@ -66,6 +68,20 @@ export const EventList = memo(function EventList({
                 <Icon name="right" size={15} />
               </span>
             </button>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(entry);
+                }}
+                aria-label={`Editar ${entry.title}`}
+                title="Editar evento"
+                className="inline-flex w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-[#101c2e] text-muted transition hover:border-cyan/50 hover:bg-[#16283f] hover:text-cyan"
+              >
+                <Icon name="edit" size={15} />
+              </button>
+            )}
           </li>
         );
       })}
@@ -283,14 +299,18 @@ export const Calendar = memo(function Calendar({
 export function EventForm({
   initial,
   userId,
+  editingEvent,
   close,
   submit,
 }: {
   initial: string;
   userId: string;
+  editingEvent?: AsunaEvent | null;
   close: () => void;
   submit: (entry: AsunaEvent) => void;
 }) {
+  const isEditing = Boolean(editingEvent);
+
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -303,6 +323,25 @@ export function EventForm({
     }
     const kind = data.get('kind') as Kind;
     const category = data.get('category') as EventCategory;
+    const date = String(data.get('date'));
+    const time = String(data.get('time'));
+    const description = String(data.get('description')).trim();
+
+    if (editingEvent) {
+      submit({
+        ...editingEvent,
+        title,
+        kind,
+        category,
+        date,
+        time,
+        reminderAt: time,
+        description,
+        updatedAt: Date.now(),
+      });
+      return;
+    }
+
     const eventId = uid();
     const boxId = uid();
     const items =
@@ -328,10 +367,10 @@ export function EventForm({
       title,
       kind,
       category,
-      date: String(data.get('date')),
-      time: String(data.get('time')),
-      reminderAt: String(data.get('time')),
-      description: String(data.get('description')).trim(),
+      date,
+      time,
+      reminderAt: time,
+      description,
       boxes: [
         {
           id: boxId,
@@ -350,7 +389,7 @@ export function EventForm({
   }
 
   return (
-    <Dialog title="Nuevo evento" close={close}>
+    <Dialog title={isEditing ? 'Editar evento' : 'Nuevo evento'} close={close}>
       <form onSubmit={save} className="space-y-3 text-sm">
         <label className="block text-muted">
           Título
@@ -358,6 +397,7 @@ export function EventForm({
             name="title"
             required
             autoFocus
+            defaultValue={editingEvent?.title ?? ''}
             onInput={(e) => e.currentTarget.setCustomValidity('')}
             placeholder="Ej. Entrega de Arquitectura de Software"
             className={`${field} mt-1`}
@@ -370,7 +410,7 @@ export function EventForm({
               name="date"
               type="date"
               required
-              defaultValue={initial}
+              defaultValue={editingEvent?.date ?? initial}
               className={`${field} mt-1`}
             />
           </label>
@@ -379,7 +419,7 @@ export function EventForm({
             <input
               name="time"
               type="time"
-              defaultValue="09:00"
+              defaultValue={editingEvent?.time ?? '09:00'}
               className={`${field} mt-1`}
             />
           </label>
@@ -387,7 +427,11 @@ export function EventForm({
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-muted">
             Categoría
-            <select name="category" defaultValue="university" className={`${field} mt-1`}>
+            <select
+              name="category"
+              defaultValue={editingEvent?.category ?? 'university'}
+              className={`${field} mt-1`}
+            >
               <option value="work">Trabajo</option>
               <option value="university">Universidad</option>
               <option value="personal">Personal</option>
@@ -395,7 +439,11 @@ export function EventForm({
           </label>
           <label className="block text-muted">
             Prioridad / Tipo
-            <select name="kind" className={`${field} mt-1`}>
+            <select
+              name="kind"
+              defaultValue={editingEvent?.kind ?? 'event'}
+              className={`${field} mt-1`}
+            >
               {Object.entries(categories).map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}
@@ -408,6 +456,7 @@ export function EventForm({
           Descripción
           <input
             name="description"
+            defaultValue={editingEvent?.description ?? ''}
             placeholder="Opcional"
             className={`${field} mt-1`}
           />
@@ -416,7 +465,9 @@ export function EventForm({
           <button type="button" className={secondary} onClick={close}>
             Cancelar
           </button>
-          <button className={primary}>Crear evento</button>
+          <button className={primary}>
+            {isEditing ? 'Guardar cambios' : 'Crear evento'}
+          </button>
         </div>
       </form>
     </Dialog>

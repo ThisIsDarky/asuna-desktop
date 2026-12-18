@@ -299,6 +299,16 @@ function loadInitialNotes(): QuickNote[] {
   return seedNotes;
 }
 
+export interface AsunaBackupPayload {
+  schemaVersion: number;
+  exportedAt: string;
+  app: 'Asuna // Cardinal System';
+  events: AsunaEvent[];
+  boxes: CanvasBox[];
+  tags: AsunaEvent['boxes'][number]['items'];
+  quickNotes: QuickNote[];
+}
+
 interface AsunaState {
   userId: string;
   userEmail: string | null;
@@ -311,10 +321,24 @@ interface AsunaState {
   // Actions
   initRealtimeSync: () => () => void;
   upsertEvent: (entry: AsunaEvent) => Promise<void>;
+  updateEvent: (
+    eventId: string,
+    updates: Partial<
+      Pick<
+        AsunaEvent,
+        'title' | 'date' | 'time' | 'reminderAt' | 'category' | 'kind' | 'description'
+      >
+    >
+  ) => Promise<void>;
   deleteEvent: (eventId: string) => Promise<void>;
   upsertNote: (note: QuickNote, fromExternalIpc?: boolean) => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
   setPinnedNoteId: (noteId: string | null) => void;
+  exportBackupData: () => string;
+  importBackupData: (
+    rawJson: string,
+    mode: 'merge' | 'replace'
+  ) => Promise<{ eventsCount: number; notesCount: number }>;
 }
 
 export const useAsunaStore = create<AsunaState>((set, get) => ({
@@ -500,6 +524,18 @@ export const useAsunaStore = create<AsunaState>((set, get) => ({
     );
   },
 
+  updateEvent: async (eventId, updates) => {
+    const existing = get().entries.find((e) => e.id === eventId);
+    if (!existing) return;
+    const updated: AsunaEvent = {
+      ...existing,
+      ...updates,
+      reminderAt: updates.reminderAt ?? updates.time ?? existing.reminderAt,
+      updatedAt: Date.now(),
+    };
+    await get().upsertEvent(updated);
+  },
+
   deleteEvent: async (eventId) => {
     const pending = eventPersistTimers.get(eventId);
     if (pending) {
@@ -604,4 +640,118 @@ export const useAsunaStore = create<AsunaState>((set, get) => ({
   },
 
   setPinnedNoteId: (noteId) => set({ pinnedNoteId: noteId }),
+
+  exportBackupData: () => {
+    const { entries, notes } = get();
+    const boxes = entries.flatMap((e) => e.boxes);
+    const tags = boxes.flatMap((b) => b.items);
+    const payload: AsunaBackupPayload = {
+      schemaVersion: 2,
+      exportedAt: new Date().toISOString(),
+      app: 'Asuna // Cardinal System',
+      events: entries,
+      boxes,
+      tags,
+      quickNotes: notes,
+    };
+    return JSON.stringify(payload, null, 2);
+  },
+
+  importBackupData: async (rawJson, mode) => {
+    let parsed: Partial<AsunaBackupPayload>;
+    try {
+      parsed = JSON.parse(rawJson) as Partial<AsunaBackupPayload>;
+    } catch {
+      throw new Error('El archivo no es un JSON válido.');
+    }
+
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !Array.isArray(parsed.events) ||
+      !Array.isArray(parsed.quickNotes)
+    ) {
+      throw new Error(
+        'Estructura de respaldo inválida: debe incluir los arreglos "events" y "quickNotes".'
+      );
+    }
+
+    const currentUserId = get().userId;
+    const incomingEvents: AsunaEvent[] = parsed.events
+      .filter((e) => e && typeof e.id === 'string' && typeof e.title === 'string')
+      .map((e) => ({
+        ...e,
+        userId: currentUserId,
+        boxes: Array.isArray(e.boxes) ? e.boxes : [],
+        updatedAt: Date.now(),
+      }));
+
+    const incomingNotes: QuickNote[] = parsed.quickNotes
+      .filter((n) => n && typeof n.id === 'string' && typeof n.title === 'string')
+      .map((n) => ({
+        ...n,
+        userId: currentUserId,
+        text: typeof n.text === 'string' ? n.text : '',
+        updatedAt: Date.now(),
+      }));
+
+    let nextEvents: AsunaEvent[];
+    let nextNotes: QuickNote[];
+
+    if (mode === 'replace') {
+      nextEvents = incomingEvents;
+      nextNotes = incomingNotes;
+    } else {
+      const eventMap = new Map<string, AsunaEvent>(
+        get().entries.map((e) => [e.id, e])
+      );
+      incomingEvents.forEach((e) => eventMap.set(e.id, e));
+      nextEvents = Array.from(eventMap.values());
+
+      const noteMap = new Map<string, QuickNote>(
+        get().notes.map((n) => [n.id, n])
+      );
+      incomingNotes.forEach((n) => noteMap.set(n.id, n));
+      nextNotes = Array.from(noteMap.values());
+    }
+
+    set({ entries: nextEvents, notes: nextNotes });
+    try {
+      localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(nextEvents));
+      localStorage.setItem(STORAGE_NOTES_KEY, JSON.stringify(nextNotes));
+    } catch {}
+
+    if (isFirebaseConfigured && db && auth?.currentUser) {
+      try {
+        const uid = auth.currentUser.uid;
+        const batch = writeBatch(db);
+        if (mode === 'replace') {
+          get().entries.forEach((oldE) => {
+            if (!nextEvents.some((ne) => ne.id === oldE.id)) {
+              batch.delete(doc(db!, 'users', uid, 'events', oldE.id));
+            }
+          });
+          get().notes.forEach((oldN) => {
+            if (!nextNotes.some((nn) => nn.id === oldN.id)) {
+              batch.delete(doc(db!, 'users', uid, 'quickNotes', oldN.id));
+            }
+          });
+        }
+        nextEvents.forEach((ev) => {
+          batch.set(doc(db!, 'users', uid, 'events', ev.id), ev, { merge: true });
+        });
+        nextNotes.forEach((nt) => {
+          batch.set(doc(db!, 'users', uid, 'quickNotes', nt.id), nt, { merge: true });
+        });
+        await batch.commit();
+      } catch (err) {
+        console.warn('[Firestore Backup] Respaldo aplicado en caché local:', err);
+      }
+    }
+
+    return {
+      eventsCount: incomingEvents.length,
+      notesCount: incomingNotes.length,
+    };
+  },
 }));
