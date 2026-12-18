@@ -1,0 +1,163 @@
+================================================================================
+                    ASUNA 2.0 // CARDINAL SYSTEM (DESKTOP APP)
+                   INVENTARIO COMPLETO DE FUNCIONALIDADES ACTUALES
+================================================================================
+
+1. INTERFAZ Y EXPERIENCIA NATIVA DE ESCRITORIO (CARDINAL UI / SAO)
+--------------------------------------------------------------------------------
+- Ventana sin bordes (Frameless Window) con estética oscura Glassmorphism estilo
+  SAO / Aincrad (acentos en Cian #00D8FF y Ámbar #FF9F1C, tipografías Rajdhani,
+  Inter y JetBrains Mono).
+- Barra de título personalizada (<TitleBar />) ultradelgada (34px) con soporte de
+  arrastre nativo (-webkit-app-region: drag) y botones propios para Minimizar,
+  Maximizar/Restaurar y Cerrar a segundo plano.
+- Pantalla de carga animada ("ASUNA // SYSTEM INITIALIZING") con emblema
+  hexagonal Cardinal y opción de omitir con un clic.
+- Menú de navegación lateral vertical con iconos circulares, indicador de estado
+  de sincronización en tiempo real (Modo Local / Caché Offline / Cloud Sync) y
+  soporte de navegación táctil (swipe horizontal).
+- Cabecera superior con buscador rápido ("Buscar… Ctrl+K"), reloj en vivo
+  (<LiveClock /> aislado sin re-renders) y barra de progreso diaria ("TAREAS HOY")
+  acelerada por GPU que calcula automáticamente el porcentaje de tareas
+  completadas del día.
+- Paleta de Comandos / Búsqueda Global Rápida (Ctrl+K / Cmd+K):
+  * Modal flotante estilo Cardinal UI invocable desde cualquier vista.
+  * Filtra en tiempo real por Eventos (título, descripción, fecha, categoría),
+    Cajas y Tags dentro de los lienzos, y Notas rápidas.
+  * Navegación completa por teclado (↑/↓ para moverse, Enter para abrir el
+    evento/lienzo o nota directamente, Esc para cerrar).
+- Transiciones suaves de pantalla deslizables de izquierda a derecha con Framer
+  Motion (configurables desde Preferencias).
+- Scrollbar delgado personalizado de 6px estilo Cardinal UI con brillo cian al
+  pasar el cursor (:hover).
+
+
+2. MODO SEGUNDO PLANO Y BANDEJA DEL SISTEMA (SYSTEM TRAY)
+--------------------------------------------------------------------------------
+- Ejecución persistente en segundo plano: al pulsar el botón Cerrar (X), Asuna
+  no se cierra por completo, sino que se minimiza a la Bandeja del Sistema
+  (System Tray) y muestra un aviso silencioso.
+- Menú contextual en el icono de la bandeja del sistema con acceso rápido a:
+  1) Abrir Centro de Mando (Asuna).
+  2) Nueva Nota Rápida Flotante (Ctrl+Shift+A).
+  3) Salir completamente de Asuna.
+- Doble clic en el icono de la bandeja para mostrar/enfocar la ventana principal.
+- Inicio automático con Windows (Auto-launch):
+  * Toggle configurable en la vista "Configuración".
+  * Arranca con el argumento "--hidden" directamente minimizado en la Bandeja del
+    Sistema sin interrumpir con la ventana principal.
+- Ahorro de recursos (backgroundThrottling activo) cuando las ventanas están
+  ocultas.
+
+
+3. CALENDARIO DINÁMICO Y AGENDA DEL DÍA
+--------------------------------------------------------------------------------
+- Vista mensual interactiva con navegación entre meses (Anterior / Siguiente) y
+  botón rápido "Hoy".
+- Indicadores visuales por color en cada día del calendario según el tipo de
+  elemento:
+  * Evento (Cian #00D8FF)
+  * Tarea (Violeta #9F9AFF)
+  * Prioridad / Alerta (Ámbar #FF9F1C)
+- Popover / Tooltip instantáneo al pasar el cursor (hover o foco de teclado)
+  sobre cualquier día con actividad, mostrando el listado de horas y títulos.
+- Filtros interactivos en el pie del calendario para ocultar o mostrar Eventos,
+  Tareas o Prioridades en tiempo real.
+- Panel lateral derecho "Agenda del día" que lista cronológicamente los eventos
+  de la fecha seleccionada con su insignia de categoría (Trabajo, Universidad o
+  Personal) y botón directo para crear un nuevo evento en esa fecha.
+
+
+4. SISTEMA DE EVENTOS Y LIENZO INTERACTIVO (CANVAS) POR EVENTO
+--------------------------------------------------------------------------------
+- CRUD completo de Eventos:
+  * Creación y Edición de eventos existentes (updateEvent) con Título, Fecha,
+    Hora/Alerta, Categoría (Trabajo, Universidad, Personal), Tipo (Evento, Tarea,
+    Prioridad) y Descripción, accesible tanto desde cada elemento de la "Agenda
+    del día" / lista de eventos como desde la cabecera del propio lienzo.
+  * Si el evento se crea como tipo "Tarea", genera automáticamente una caja
+    inicial de "Planificación" con la tarea verificable lista en su interior.
+  * Eliminación de eventos desde su propio lienzo.
+- Lienzo libre (Canvas) dedicado dentro de cada evento:
+  * Desplazamiento libre (Panning) arrastrando la cuadrícula con el ratón o
+    usando las flechas del teclado.
+  * Control de Zoom (50% a 160%) con botones de acercar (+), alejar (-), botón
+    "Fit to screen" (encuadra automáticamente todas las cajas calculando su
+    bounding box minX/minY/maxX/maxY) y botón de restablecer vista (100%).
+- Gestión de Cajas (Boxes) en el Lienzo:
+  * Creación ilimitada de cajas dentro del lienzo de un evento.
+  * Posicionamiento libre arrastrable en coordenadas (x, y) acelerado por GPU
+    (translate3d) y soporte de movimiento fino con teclado (flechas).
+  * Edición en línea del título de cada caja y eliminación de cajas.
+  * Guardado optimizado al soltar el clic (onPointerUp) para mantener 60-144 FPS.
+- Sistema de Tarjetas / Tags dentro de las Cajas (4 Tipos):
+  * Drag & Drop para mover o reordenar tarjetas dentro de la misma caja o de una
+    caja a otra (con ratón o mediante Alt + Flechas del teclado).
+  * Eliminación individual de tarjetas.
+  * 4 Tipos de Tags soportados:
+    1) Nota / Idea (note): tarjeta de texto libre para apuntes o lluvias de ideas.
+    2) Tarea (task): tarjeta con checkbox interactivo (completado/pendiente) que
+       tacha el texto en verde neón y actualiza la barra global de "TAREAS HOY".
+    3) Prioridad (priority): tarjeta destacada con borde y brillo ámbar + hora de
+       alerta programable que dispara notificaciones nativas.
+    4) Enlace / URL (link): tarjeta para guardar links de estudio o trabajo que
+       abre la URL de forma segura en el navegador predeterminado del sistema
+       (shell.openExternal).
+
+
+5. NOTAS RÁPIDAS Y STICKY NOTES FLOTANTES (ALWAYS ON TOP)
+--------------------------------------------------------------------------------
+- Vista de "Notas rápidas" en cuadrícula para crear, editar títulos/contenido y
+  eliminar notas al vuelo.
+- Fijado interno (Pin): permite anclar una nota rápida en la esquina inferior
+  derecha dentro de Asuna mientras navegas por el Calendario o los Lienzos.
+- Modo Desacoplado / Ventana Flotante Nativa (Sticky Note):
+  * Invocable desde el botón de desacoplar en cualquier nota o mediante el atajo
+    global del sistema "Ctrl+Shift+A" (o Cmd+Shift+A) desde cualquier aplicación.
+  * Abre una ventana secundaria de Electron sin bordes, translúcida y fijada
+    siempre encima de otras ventanas ("Always on Top").
+  * Controles propios en la Sticky Note para activar/desactivar el modo Always on
+    Top, volver al Centro de Mando o cerrar la ventana flotante (se reutiliza en
+    memoria para reabrirse en <15ms).
+  * Sincronización bidireccional instantánea por IPC entre la ventana flotante y
+    la ventana principal, además de recordar su posición y tamaño en pantalla.
+
+
+6. CENTRO DE ALERTAS Y NOTIFICACIONES NATIVAS DEL SISTEMA
+--------------------------------------------------------------------------------
+- Vista dedicada "Alertas" que filtra y reúne todos los eventos prioritarios y
+  aquellos cuyos lienzos contienen tarjetas de prioridad (ámbar).
+- Demonio ligero en segundo plano (notificationScheduler) que verifica las horas
+  de eventos y tags de prioridad del día actual y dispara notificaciones nativas
+  de Windows/macOS mediante la Notification API de Electron.
+- Al hacer clic en una notificación nativa del sistema, Asuna restaura y enfoca
+  automáticamente la ventana principal.
+- Botón de prueba en la vista "Alertas" para verificar las notificaciones nativas
+  del sistema operativo en cualquier momento.
+
+
+7. PERSISTENCIA OFFLINE-FIRST Y SINCRONIZACIÓN CON FIREBASE (CLOUD + MÓVIL)
+--------------------------------------------------------------------------------
+- Arquitectura híbrida Offline-First:
+  * Toda edición en eventos, cajas, tarjetas y notas rápidas se actualiza en 0ms
+    en memoria (Zustand) y se guarda con debounce en caché local (localStorage +
+    IndexedDB) sin bloquear la interfaz.
+- Integración con Firebase v10+ (Firestore + Authentication):
+  * Caché persistente multi-ventana (persistentLocalCache +
+    persistentMultipleTabManager) para que la ventana principal y las Sticky Notes
+    compartan IndexedDB sin conflictos.
+  * Sincronización en tiempo real mediante listeners onSnapshot en las
+    colecciones users/{uid}/events y users/{uid}/quickNotes.
+  * Soporte de inicio de sesión Anónimo automático y formulario en la vista
+    "Configuración" para Iniciar Sesión o Crear Cuenta con Correo y Contraseña
+    (listo para sincronizar con la futura app móvil).
+  * Migración segura de cuenta Anónima a Correo/Contraseña mediante
+    linkWithCredential de Firebase Auth, conservando intacto el UID del usuario y
+    todos sus eventos/notas previas sin pérdida de datos.
+- Respaldo Manual Local (Exportar / Importar JSON):
+  * Exportación en un clic del archivo "asuna-backup-YYYY-MM-DD.json" con versión
+    de esquema (schemaVersion: 2), events, boxes, tags y quickNotes.
+  * Importación validada de respaldos JSON con opción de "Combinar con datos
+    actuales" (merge) o "Reemplazar todo" (replace) tanto en Zustand/caché local
+    como en Firestore.
+================================================================================
