@@ -59,7 +59,7 @@ if (isFirebaseConfigured) {
 
     auth = getAuth(app);
   } catch (error) {
-    console.warn('[Asuna Cardinal] Error al inicializar Firebase, usando caché local:', error);
+    console.warn('[Asuna Cloud] Error al inicializar Firebase, usando caché local:', error);
   }
 }
 

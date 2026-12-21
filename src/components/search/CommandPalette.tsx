@@ -8,7 +8,7 @@ import {
   realmCategories,
   small,
   surface,
-} from '../ui/CardinalPrimitives';
+} from '../ui/AsunaPrimitives';
 
 export interface SearchResultItem {
   id: string;
@@ -53,7 +53,6 @@ export const CommandPalette = memo(function CommandPalette({
     const q = query.trim().toLocaleLowerCase('es');
     const items: SearchResultItem[] = [];
 
-    // 1. Eventos (título / descripción / fecha)
     for (const entry of entries) {
       const catLabel = realmCategories[entry.category ?? 'personal'].label;
       const haystack = `${entry.title} ${entry.description} ${entry.date} ${catLabel}`.toLocaleLowerCase(
@@ -77,7 +76,6 @@ export const CommandPalette = memo(function CommandPalette({
       }
     }
 
-    // 2. Cajas y Tags dentro de los lienzos
     for (const entry of entries) {
       for (const box of entry.boxes) {
         if (q && box.title.toLocaleLowerCase('es').includes(q)) {
@@ -125,7 +123,6 @@ export const CommandPalette = memo(function CommandPalette({
       }
     }
 
-    // 3. Notas rápidas
     for (const note of notes) {
       const noteHaystack = `${note.title} ${note.text}`.toLocaleLowerCase('es');
       if (!q || noteHaystack.includes(q)) {
@@ -189,7 +186,7 @@ export const CommandPalette = memo(function CommandPalette({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Búsqueda rápida Cardinal"
+      aria-label="Búsqueda rápida de Asuna"
       onKeyDown={handleKeyDown}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -197,9 +194,9 @@ export const CommandPalette = memo(function CommandPalette({
       className="fixed inset-0 z-[85] flex items-start justify-center bg-[#030710cc] px-4 pt-[11vh] backdrop-blur-sm"
     >
       <div
-        className={`${surface} w-full max-w-xl overflow-hidden border-cyan/40 bg-[#101c2e]/95 shadow-[0_20px_60px_#000000dd,0_0_25px_#00d8ff18]`}
+        className={`${surface} w-full max-w-xl overflow-hidden border-cyan/35 bg-[#101c2e]/95 shadow-[0_20px_60px_#000000dd,0_0_25px_#00d8ff18]`}
       >
-        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+        <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3">
           <span className="text-cyan">
             <Icon name="search" size={18} />
           </span>
@@ -211,14 +208,23 @@ export const CommandPalette = memo(function CommandPalette({
             placeholder="Buscar eventos, cajas, tags o notas rápidas..."
             className="min-h-9 flex-1 bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
           />
-          <kbd className="rounded border border-line bg-[#0b1320] px-2 py-0.5 font-mono text-[11px] text-muted">
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="rounded p-1 text-muted hover:text-ink"
+            >
+              <Icon name="close" size={13} />
+            </button>
+          )}
+          <kbd className="rounded border border-white/10 bg-[#0b1320] px-2 py-0.5 font-mono text-[11px] text-muted">
             ESC
           </kbd>
         </div>
 
         <ul
           ref={listRef}
-          className="max-h-[55vh] overflow-y-auto p-2"
+          className="max-h-[55vh] space-y-1 overflow-y-auto p-2.5"
           role="listbox"
         >
           {results.length === 0 ? (
@@ -235,7 +241,7 @@ export const CommandPalette = memo(function CommandPalette({
                 <li key={item.id}>
                   {showGroupHeader && (
                     <div
-                      className={`${small} px-3 pt-2.5 pb-1 text-[10px] text-cyan/85`}
+                      className={`${small} mt-1 border-t border-white/5 px-3 pt-2.5 pb-1 text-[10px] text-cyan/85 first:mt-0 first:border-t-0`}
                     >
                       {item.group.toUpperCase()}
                     </div>
@@ -247,10 +253,10 @@ export const CommandPalette = memo(function CommandPalette({
                     aria-selected={isSelected}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     onClick={item.action}
-                    className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition ${
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
                       isSelected
-                        ? 'border border-cyan/45 bg-[#142c40] text-ink shadow-[inset_2px_0_0_#00d8ff]'
-                        : 'border border-transparent text-muted hover:bg-[#142234]'
+                        ? 'border border-cyan/40 bg-[#142c40] text-ink shadow-[inset_2px_0_0_#00d8ff]'
+                        : 'border border-white/4 bg-[#0f1a2c]/60 text-muted hover:border-white/10 hover:bg-[#142234]'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -271,7 +277,7 @@ export const CommandPalette = memo(function CommandPalette({
                       </p>
                     </div>
                     {item.badge && (
-                      <span className="shrink-0 rounded border border-cyan/25 bg-[#0c1828] px-2 py-0.5 font-mono text-[10px] text-cyan">
+                      <span className="shrink-0 rounded-md border border-cyan/25 bg-[#0c1828] px-2 py-0.5 font-mono text-[10px] text-cyan">
                         {item.badge}
                       </span>
                     )}
@@ -282,9 +288,11 @@ export const CommandPalette = memo(function CommandPalette({
           )}
         </ul>
 
-        <div className="flex items-center justify-between border-t border-line bg-[#0b1320]/90 px-4 py-2 font-mono text-[11px] text-muted">
+        <div className="flex items-center justify-between border-t border-white/8 bg-[#0b1320]/90 px-4 py-2 font-mono text-[11px] text-muted">
           <span>↑↓ Navegar · Enter Abrir · Esc Cerrar</span>
-          <span className="text-cyan">CARDINAL SEARCH</span>
+          <span className="flex items-center gap-1.5 text-cyan">
+            <span className="size-1.5 rounded-full bg-cyan" /> Asuna Search
+          </span>
         </div>
       </div>
     </div>

@@ -1,7 +1,18 @@
-import type { AsunaEvent } from '../types/models';
-import { dateKey } from '../components/ui/CardinalPrimitives';
+import type { AsunaEvent, UserPreferences } from '../types/models';
+import { dateKey } from '../components/ui/AsunaPrimitives';
 
 const notifiedIds = new Set<string>();
+
+function isWithinQuietHours(currentHHMM: string, prefs?: UserPreferences): boolean {
+  if (!prefs?.quietHoursEnabled) return false;
+  const start = prefs.quietHoursStart || '22:00';
+  const end = prefs.quietHoursEnd || '07:00';
+  if (start <= end) {
+    return currentHHMM >= start && currentHHMM < end;
+  }
+  // Rango nocturno que cruza medianoche (ej. 22:00 a 07:00)
+  return currentHHMM >= start || currentHHMM < end;
+}
 
 /**
  * Envía una notificación nativa del sistema operativo a través de Electron IPC
@@ -29,13 +40,21 @@ export async function triggerSystemNotification(
 }
 
 /**
- * Verifica cada minuto si algún Evento o Tag de Prioridad coincide con la hora actual
+ * Verifica si algún Evento o Tag de Prioridad coincide con la hora actual
  */
-export function checkDueNotifications(entries: AsunaEvent[], now: Date) {
+export function checkDueNotifications(
+  entries: AsunaEvent[],
+  now: Date,
+  preferences?: UserPreferences
+) {
+  if (preferences && !preferences.notificationsEnabled) return;
+
   const today = dateKey(now);
   const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(
     now.getMinutes()
   ).padStart(2, '0')}`;
+
+  if (isWithinQuietHours(currentHHMM, preferences)) return;
 
   for (const entry of entries) {
     if (entry.date !== today) continue;
@@ -43,13 +62,10 @@ export function checkDueNotifications(entries: AsunaEvent[], now: Date) {
     // 1. Alerta de Evento del día
     const eventTriggerTime = entry.reminderAt || entry.time;
     const eventKey = `event-${entry.id}-${today}-${eventTriggerTime}`;
-    if (
-      eventTriggerTime === currentHHMM &&
-      !notifiedIds.has(eventKey)
-    ) {
+    if (eventTriggerTime === currentHHMM && !notifiedIds.has(eventKey)) {
       notifiedIds.add(eventKey);
       void triggerSystemNotification(
-        `Asuna // ${entry.kind === 'priority' ? 'PRIORIDAD' : 'Evento'}: ${entry.title}`,
+        `Asuna • ${entry.kind === 'priority' ? 'Prioridad' : 'Evento'}: ${entry.title}`,
         entry.description || `Programado para hoy a las ${entry.time}`,
         entry.kind === 'priority' ? 'critical' : 'normal'
       );
@@ -63,7 +79,7 @@ export function checkDueNotifications(entries: AsunaEvent[], now: Date) {
           if (!notifiedIds.has(tagKey)) {
             notifiedIds.add(tagKey);
             void triggerSystemNotification(
-              `Alerta de Prioridad // ${entry.title}`,
+              `Asuna • Alerta en ${entry.title}`,
               `${item.text} (Caja: ${box.title})`,
               'critical'
             );

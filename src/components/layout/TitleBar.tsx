@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 const dragStyle = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDragStyle = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 
-export function TitleBar() {
+export function TitleBar({ activeView }: { activeView?: string }) {
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -35,16 +35,25 @@ export function TitleBar() {
   return (
     <div
       role="banner"
-      aria-label="Barra de ventana Asuna Cardinal"
+      aria-label="Barra de ventana Asuna"
       style={dragStyle}
-      className="app-drag-region z-50 flex h-[34px] w-full shrink-0 select-none items-center justify-between border-b border-[#1c2b40] bg-[#0b101b]/95 pl-3 backdrop-blur-md"
+      className="app-drag-region z-50 flex h-[34px] w-full shrink-0 select-none items-center justify-between border-b border-white/7 bg-[#0b101b]/95 pl-3.5 backdrop-blur-md"
     >
-      {/* Identificador sutil de sistema al estilo Cardinal UI */}
-      <div className="pointer-events-none flex items-center gap-2">
+      {/* Identidad limpia: punto de estado + Asuna semibold + insignia y vista */}
+      <div className="pointer-events-none flex items-center gap-2.5">
         <span className="size-1.5 rounded-full bg-cyan shadow-[0_0_7px_#00d8ff]" />
-        <span className="font-mono text-[11px] font-medium tracking-[.16em] text-muted">
-          ASUNA <span className="text-cyan">//</span> CARDINAL SYSTEM
+        <span className="text-xs font-semibold tracking-wide text-ink">
+          Asuna
         </span>
+        <span className="rounded border border-cyan/25 bg-cyan/10 px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-cyan">
+          Command Deck
+        </span>
+        {activeView && (
+          <>
+            <span className="h-3 w-px bg-white/10" />
+            <span className="text-[11px] text-muted">{activeView}</span>
+          </>
+        )}
       </div>
 
       {/* Controles de ventana (no-drag explícito en contenedor y botones) */}
@@ -118,8 +127,8 @@ export function TitleBar() {
           type="button"
           style={noDragStyle}
           onClick={handleClose}
-          aria-label="Cerrar a segundo plano"
-          title="Cerrar (Minimizar a bandeja)"
+          aria-label="Cerrar ventana"
+          title="Cerrar"
           className="app-no-drag inline-flex w-11 cursor-pointer items-center justify-center text-muted transition hover:bg-[#e11d48]/85 hover:text-white focus-visible:outline-none"
         >
           <svg

@@ -39,7 +39,32 @@
     scrollbar-color: rgba(0, 216, 255, 0.35) #0b101b;
   }
 
-  /* Scrollbar personalizado estilo Cardinal UI (SAO) */
+  html[data-density='compact'] {
+    font-size: 14.5px;
+  }
+
+  html[data-density='normal'] {
+    font-size: 16px;
+  }
+
+  html[data-density='comfortable'] {
+    font-size: 17px;
+  }
+
+  /* Modo de rendimiento para PCs modestas: desactiva blur costoso */
+  html[data-blur-mode='performance'] * {
+    backdrop-filter: none !important;
+  }
+
+  html[data-blur-mode='balanced'] .backdrop-blur-md {
+    backdrop-filter: blur(8px);
+  }
+
+  html[data-blur-mode='high'] .backdrop-blur-md {
+    backdrop-filter: blur(16px);
+  }
+
+  /* Scrollbar personalizado de Asuna Workspace */
   *::-webkit-scrollbar {
     width: 6px;
     height: 6px;

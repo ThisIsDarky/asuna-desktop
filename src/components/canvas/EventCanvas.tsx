@@ -4,7 +4,6 @@ import type { AsunaEvent, CanvasBox, CanvasTag, TagKind } from '../../types/mode
 import {
   Dialog,
   Icon,
-  field,
   iconButton,
   primary,
   realmCategories,
@@ -12,7 +11,13 @@ import {
   small,
   surface,
   uid,
-} from '../ui/CardinalPrimitives';
+} from '../ui/AsunaPrimitives';
+import {
+  CustomCheckbox,
+  CustomInput,
+  CustomSelect,
+  CustomTimePicker,
+} from '../ui/CustomControls';
 
 interface CanvasBoxCardProps {
   box: CanvasBox;
@@ -26,11 +31,7 @@ interface CanvasBoxCardProps {
   onDeleteBox: (boxId: string) => void;
   onOpenAddModal: (boxId: string) => void;
   onShiftItem: (itemId: string, destBoxId: string, beforeItemId?: string) => void;
-  onKeyMoveItem: (
-    key: string,
-    item: CanvasTag,
-    box: CanvasBox
-  ) => void;
+  onKeyMoveItem: (key: string, item: CanvasTag, box: CanvasBox) => void;
   onOpenLink: (url?: string) => void;
 }
 
@@ -51,7 +52,7 @@ const CanvasBoxCard = memo(function CanvasBoxCard({
 }: CanvasBoxCardProps) {
   return (
     <article
-      className={`pointer-events-auto absolute left-0 top-0 w-[285px] rounded-xl border border-cyan/45 bg-[#121e30]/95 shadow-xl backdrop-blur-md ${
+      className={`pointer-events-auto absolute left-0 top-0 w-[285px] rounded-xl border border-cyan/40 bg-[#121e30]/95 shadow-xl backdrop-blur-md ${
         isDragging ? 'will-change-transform z-20' : ''
       }`}
       style={{
@@ -64,7 +65,7 @@ const CanvasBoxCard = memo(function CanvasBoxCard({
         if (id) onShiftItem(id, box.id);
       }}
     >
-      <div className="flex items-center gap-1 border-b border-line px-1.5">
+      <div className="flex items-center gap-1 border-b border-white/8 px-1.5">
         <button
           className={`${iconButton} touch-none cursor-grab active:cursor-grabbing`}
           aria-label={`Mover ${box.title} con las flechas`}
@@ -92,7 +93,7 @@ const CanvasBoxCard = memo(function CanvasBoxCard({
           <Icon name="grip" />
         </button>
         <input
-          className="min-h-11 min-w-0 flex-1 rounded bg-transparent px-1 font-display text-lg font-bold text-ink"
+          className="min-h-11 min-w-0 flex-1 rounded bg-transparent px-1 font-display text-lg font-bold text-ink focus:outline-none"
           aria-label="Título de la caja"
           value={box.title}
           onChange={(e) =>
@@ -146,35 +147,31 @@ const CanvasBoxCard = memo(function CanvasBoxCard({
             }}
             tabIndex={0}
             aria-label={`${item.text}. Usa Alt y las flechas para mover.`}
-            className={`group flex cursor-grab items-center gap-1 rounded-md border bg-[#0e1828] text-sm ${
+            className={`group flex cursor-grab items-center gap-1 rounded-lg border bg-[#0e1828]/95 text-sm transition ${
               item.kind === 'priority'
                 ? 'border-amber/75 shadow-[inset_0_0_12px_#ff9f1c18]'
                 : item.kind === 'task'
                 ? item.done
-                  ? 'border-[#4ce4b1]/70'
-                  : 'border-cyan/65'
+                  ? 'border-[#4ce4b1]/65'
+                  : 'border-cyan/60'
                 : item.kind === 'link'
-                ? 'border-[#38bdf8]/65 bg-[#0d1f33]'
-                : 'border-[#617187]'
+                ? 'border-[#38bdf8]/60 bg-[#0d1f33]'
+                : 'border-white/15 hover:border-white/30'
             }`}
           >
             {item.kind === 'task' && (
-              <label className="flex size-10 shrink-0 cursor-pointer items-center justify-center">
-                <input
-                  className="size-4 accent-[#4ce4b1]"
-                  type="checkbox"
-                  aria-label={item.text}
-                  checked={!!item.done}
-                  onChange={() =>
-                    onBoxUpdate(box.id, (b) => ({
-                      ...b,
-                      items: b.items.map((i) =>
-                        i.id === item.id ? { ...i, done: !i.done } : i
-                      ),
-                    }))
-                  }
-                />
-              </label>
+              <CustomCheckbox
+                checked={!!item.done}
+                ariaLabel={item.text}
+                onChange={() =>
+                  onBoxUpdate(box.id, (b) => ({
+                    ...b,
+                    items: b.items.map((i) =>
+                      i.id === item.id ? { ...i, done: !i.done } : i
+                    ),
+                  }))
+                }
+              />
             )}
 
             <div
@@ -243,8 +240,10 @@ export const EventCanvas = memo(function EventCanvas({
   const [zoom, setZoom] = useState(1);
   const [itemBox, setItemBox] = useState<string | null>(null);
   const [newTagKind, setNewTagKind] = useState<TagKind>('note');
+  const [newTagText, setNewTagText] = useState('');
+  const [newTagAlertAt, setNewTagAlertAt] = useState(entry.time || '12:00');
+  const [newTagUrl, setNewTagUrl] = useState('');
 
-  // Coordenadas efímeras mientras se arrastra una caja (evita re-escribir el store en cada píxel)
   const [dragBoxPos, setDragBoxPos] = useState<{
     id: string;
     x: number;
@@ -256,10 +255,6 @@ export const EventCanvas = memo(function EventCanvas({
   entryRef.current = entry;
   const viewportRef = useRef<HTMLDivElement | null>(null);
 
-  /**
-   * Calcula el Bounding Box (minX, minY, maxX, maxY) de todas las cajas visibles
-   * y ajusta zoom + pan suavemente para encuadrarlas en pantalla ("Fit to screen").
-   */
   const handleFitToScreen = useCallback(() => {
     const boxes = entryRef.current.boxes;
     const viewport = viewportRef.current;
@@ -380,7 +375,6 @@ export const EventCanvas = memo(function EventCanvas({
     [zoom]
   );
 
-  // Persiste (x, y) en Zustand/Firestore únicamente al terminar el arrastre (onPointerUp)
   const end = useCallback(() => {
     const s = movement.current;
     movement.current = null;
@@ -454,27 +448,26 @@ export const EventCanvas = memo(function EventCanvas({
     }
   }, []);
 
-  const handleOpenAddModal = useCallback((boxId: string) => {
-    setNewTagKind('note');
-    setItemBox(boxId);
-  }, []);
+  const handleOpenAddModal = useCallback(
+    (boxId: string) => {
+      setNewTagKind('note');
+      setNewTagText('');
+      setNewTagAlertAt(entryRef.current.time || '12:00');
+      setNewTagUrl('');
+      setItemBox(boxId);
+    },
+    []
+  );
 
   const handleCreateTag = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!itemBox) return;
-    const data = new FormData(e.currentTarget);
-    const text = String(data.get('text')).trim();
-    if (!text) {
-      const el = e.currentTarget.elements.namedItem('text') as HTMLInputElement;
-      el.setCustomValidity('Escribe un elemento.');
-      el.reportValidity();
-      return;
-    }
-    const kind = data.get('kind') as TagKind;
+    const text = newTagText.trim();
+    if (!text) return;
+
     const alertAt =
-      kind === 'priority' ? String(data.get('alertAt') || '').trim() || null : null;
-    const rawUrl =
-      kind === 'link' ? String(data.get('url') || '').trim() : undefined;
+      newTagKind === 'priority' ? newTagAlertAt.trim() || null : null;
+    const rawUrl = newTagKind === 'link' ? newTagUrl.trim() : undefined;
 
     boxUpdate(itemBox, (box) => ({
       ...box,
@@ -485,10 +478,10 @@ export const EventCanvas = memo(function EventCanvas({
           userId: entry.userId,
           eventId: entry.id,
           boxId: box.id,
-          kind,
+          kind: newTagKind,
           text,
           order: box.items.length,
-          done: kind === 'task' ? false : undefined,
+          done: newTagKind === 'task' ? false : undefined,
           alertAt,
           url: rawUrl,
           updatedAt: Date.now(),
@@ -496,30 +489,33 @@ export const EventCanvas = memo(function EventCanvas({
       ],
     }));
     setItemBox(null);
-    setNewTagKind('note');
   };
 
   const catInfo = realmCategories[entry.category ?? 'personal'];
 
   return (
     <section className={`${surface} overflow-hidden`}>
-      <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/8 p-4">
         <button className={iconButton} aria-label="Volver a eventos" onClick={back}>
           <Icon name="left" />
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            <span className="size-1.5 rounded-full bg-cyan shadow-[0_0_6px_#00d8ff]" />
             <p className={`${small} text-cyan`}>LIENZO DE EVENTO</p>
+            <span className="h-3 w-px bg-white/10" />
             <span
               className={`rounded border px-2 py-0.5 font-mono text-[11px] ${catInfo.badge}`}
             >
               {catInfo.label}
             </span>
             <span className="font-mono text-xs text-muted">
-              {entry.date} // {entry.time}
+              {entry.date} • {entry.time}
             </span>
           </div>
-          <h2 className="break-words font-display text-3xl font-bold">{entry.title}</h2>
+          <h2 className="mt-0.5 break-words font-display text-3xl font-bold">
+            {entry.title}
+          </h2>
         </div>
         <button
           type="button"
@@ -635,7 +631,7 @@ export const EventCanvas = memo(function EventCanvas({
           })}
         </div>
 
-        <div className="absolute bottom-3 right-3 flex items-center rounded-lg border border-line bg-[#121e30]">
+        <div className="absolute bottom-3 right-3 flex items-center rounded-xl border border-white/10 bg-[#101c2e]/95 p-0.5 shadow-lg backdrop-blur-md">
           <button
             className={iconButton}
             aria-label="Alejar"
@@ -675,68 +671,63 @@ export const EventCanvas = memo(function EventCanvas({
         </div>
       </div>
 
-      <div className="border-t border-line px-4 py-3 text-sm text-muted">
+      <div className="border-t border-white/8 px-4 py-3 text-sm text-muted">
         Arrastra la cuadrícula para desplazarte, las cajas para posicionarlas en (x, y) y las
         tarjetas para moverlas entre cajas. Con teclado, usa Alt + flechas.
       </div>
 
       {itemBox && (
         <Dialog title="Añadir Tag / Tarjeta" close={() => setItemBox(null)}>
-          <form className="space-y-3 text-sm" onSubmit={handleCreateTag}>
-            <label className="block text-muted">
-              Tipo de Tag
-              <select
-                name="kind"
-                value={newTagKind}
-                onChange={(e) => setNewTagKind(e.target.value as TagKind)}
-                className={`${field} mt-1`}
-              >
-                <option value="note">Nota / Idea normal</option>
-                <option value="task">Tarea (con checkbox completado/pendiente)</option>
-                <option value="priority">Prioridad (color ámbar + hora de alerta)</option>
-                <option value="link">Enlace / URL (estudio o trabajo)</option>
-              </select>
-            </label>
+          <form className="space-y-3.5 text-sm" onSubmit={handleCreateTag}>
+            <CustomSelect<TagKind>
+              label="Tipo de Tag"
+              name="kind"
+              value={newTagKind}
+              onChange={setNewTagKind}
+              options={[
+                { value: 'note', label: 'Nota / Idea normal' },
+                { value: 'task', label: 'Tarea (con casilla de verificación)' },
+                { value: 'priority', label: 'Prioridad (color ámbar + hora de alerta)' },
+                { value: 'link', label: 'Enlace / URL (estudio o trabajo)' },
+              ]}
+            />
 
-            <label className="block text-muted">
-              Contenido / Título
-              <input
-                name="text"
-                required
-                autoFocus
-                onInput={(e) => e.currentTarget.setCustomValidity('')}
-                placeholder={
-                  newTagKind === 'link'
-                    ? 'Ej. Repositorio de la clase de Algoritmos'
-                    : 'Escribe una idea, tarea o prioridad...'
-                }
-                className={`${field} mt-1`}
-              />
-            </label>
+            <CustomInput
+              label="Contenido / Título"
+              name="text"
+              required
+              autoFocus
+              clearable
+              value={newTagText}
+              onChange={setNewTagText}
+              placeholder={
+                newTagKind === 'link'
+                  ? 'Ej. Repositorio de la clase de Algoritmos'
+                  : 'Escribe una idea, tarea o prioridad...'
+              }
+            />
 
             {newTagKind === 'priority' && (
-              <label className="block text-muted">
-                Hora de alerta nativa (opcional)
-                <input
-                  name="alertAt"
-                  type="time"
-                  defaultValue={entry.time || '12:00'}
-                  className={`${field} mt-1`}
-                />
-              </label>
+              <CustomTimePicker
+                label="Hora de alerta nativa (opcional)"
+                name="alertAt"
+                value={newTagAlertAt}
+                onChange={setNewTagAlertAt}
+              />
             )}
 
             {newTagKind === 'link' && (
-              <label className="block text-muted">
-                URL de estudio o trabajo
-                <input
-                  name="url"
-                  type="url"
-                  required
-                  placeholder="https://..."
-                  className={`${field} mt-1`}
-                />
-              </label>
+              <CustomInput
+                label="URL de estudio o trabajo"
+                name="url"
+                type="url"
+                required
+                clearable
+                icon="link"
+                value={newTagUrl}
+                onChange={setNewTagUrl}
+                placeholder="https://..."
+              />
             )}
 
             <div className="flex justify-end gap-2 pt-2">

@@ -107,6 +107,11 @@ const asunaAPI = {
 
   setAutoLaunch: (openAtLogin: boolean) =>
     ipcRenderer.invoke('app:setAutoLaunch', { openAtLogin }),
+
+  setSystemBehavior: (payload: {
+    minimizeToTray?: boolean;
+    globalShortcut?: string;
+  }) => ipcRenderer.invoke('app:setSystemBehavior', payload),
 };
 
 contextBridge.exposeInMainWorld('asunaAPI', asunaAPI);

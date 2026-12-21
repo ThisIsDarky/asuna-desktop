@@ -35,6 +35,14 @@ export interface AsunaElectronAPI {
   setAutoLaunch: (
     openAtLogin: boolean
   ) => Promise<{ ok: boolean; openAtLogin: boolean; error?: string }>;
+  setSystemBehavior: (payload: {
+    minimizeToTray?: boolean;
+    globalShortcut?: string;
+  }) => Promise<{
+    ok: boolean;
+    minimizeToTray: boolean;
+    globalShortcut: string;
+  }>;
 }
 
 declare global {

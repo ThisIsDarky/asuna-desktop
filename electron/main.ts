@@ -26,13 +26,14 @@ export const VITE_PUBLIC = VITE_DEV_SERVER_URL
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
+let minimizeToTray = true;
+let activeGlobalShortcut = 'CommandOrControl+Shift+A';
 const startHidden = process.argv.includes('--hidden');
 
-// Registro de ventanas secundarias Sticky Notes (Always-on-Top) indexadas por noteId
 const stickyWindows = new Map<string, BrowserWindow>();
 
 /**
- * Genera un icono programático estilo Cardinal (Cian) si no se encuentra favicon.png
+ * Genera el icono de aplicación Asuna si no se encuentra favicon.png
  */
 function getAppIcon() {
   const iconPath = path.join(VITE_PUBLIC, 'favicon.png');
@@ -83,18 +84,19 @@ function createMainWindow() {
     mainWindow?.webContents.send('window:maximized-changed', { isMaximized: false });
   });
 
-  // Minimizar a la bandeja del sistema (Tray) al cerrar en lugar de terminar el proceso
   mainWindow.on('close', (event) => {
-    if (!isQuitting) {
+    if (!isQuitting && minimizeToTray) {
       event.preventDefault();
       mainWindow?.hide();
       if (Notification.isSupported()) {
         new Notification({
-          title: 'Asuna // Cardinal System',
-          body: 'Ejecutándose en segundo plano. Usa Ctrl+Shift+A para invocar una Nota Rápida.',
+          title: 'Asuna • Command Deck',
+          body: 'Ejecutándose en segundo plano. Usa tu atajo global para abrir una Nota Rápida.',
           silent: true,
         }).show();
       }
+    } else if (!minimizeToTray) {
+      isQuitting = true;
     }
   });
 
@@ -201,7 +203,7 @@ function createOrFocusStickyWindow(
 function setupSystemTray() {
   const icon = getAppIcon().resize({ width: 16, height: 16 });
   tray = new Tray(icon);
-  tray.setToolTip('Asuna 2.0 — Cardinal System');
+  tray.setToolTip('Asuna 2.0 • Command Deck');
 
   const contextMenu = Menu.buildFromTemplate([
     {
@@ -243,23 +245,26 @@ function setupSystemTray() {
 /**
  * Registra los atajos globales del sistema (Global Shortcuts)
  */
-function registerGlobalShortcuts() {
-  // Atajo global para invocar una Nota Rápida Always-on-Top desde cualquier juego o app
-  const shortcut = 'CommandOrControl+Shift+A';
-  globalShortcut.register(shortcut, () => {
-    if (stickyWindows.size > 0) {
-      // Si ya hay notas flotantes abiertas, las trae al frente o crea una rápida
-      for (const win of stickyWindows.values()) {
-        if (!win.isDestroyed()) {
-          win.show();
-          win.focus();
+function registerGlobalShortcuts(shortcutStr = activeGlobalShortcut) {
+  try {
+    globalShortcut.unregisterAll();
+    activeGlobalShortcut = shortcutStr;
+    globalShortcut.register(shortcutStr, () => {
+      if (stickyWindows.size > 0) {
+        for (const win of stickyWindows.values()) {
+          if (!win.isDestroyed()) {
+            win.show();
+            win.focus();
+          }
         }
+      } else {
+        mainWindow?.webContents.send('shortcut:quick-note');
+        createOrFocusStickyWindow('note-1');
       }
-    } else {
-      mainWindow?.webContents.send('shortcut:quick-note');
-      createOrFocusStickyWindow('note-1');
-    }
-  });
+    });
+  } catch (err) {
+    console.warn('[Asuna Shortcut] No se pudo registrar el atajo:', err);
+  }
 }
 
 /**
@@ -411,12 +416,31 @@ function registerIpcHandlers() {
       }
     }
   );
+
+  ipcMain.handle(
+    'app:setSystemBehavior',
+    async (
+      _event,
+      payload: { minimizeToTray?: boolean; globalShortcut?: string }
+    ) => {
+      if (typeof payload.minimizeToTray === 'boolean') {
+        minimizeToTray = payload.minimizeToTray;
+      }
+      if (payload.globalShortcut && payload.globalShortcut !== activeGlobalShortcut) {
+        registerGlobalShortcuts(payload.globalShortcut);
+      }
+      return {
+        ok: true,
+        minimizeToTray,
+        globalShortcut: activeGlobalShortcut,
+      };
+    }
+  );
 }
 
-// Ciclo de vida de la aplicación Electron
 app.whenReady().then(() => {
   if (process.platform === 'win32') {
-    app.setAppUserModelId('com.cardinal.asuna');
+    app.setAppUserModelId('com.asuna.workspace');
   }
 
   registerIpcHandlers();

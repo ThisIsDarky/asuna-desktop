@@ -1,6 +1,28 @@
 export type EventCategory = 'work' | 'university' | 'personal';
 export type Kind = 'event' | 'task' | 'priority';
 export type TagKind = 'note' | 'task' | 'priority' | 'link';
+export type AccentColor = '#00d8ff' | '#9f9aff' | '#10b981' | '#ff9f1c';
+export type BlurIntensity = 'high' | 'balanced' | 'performance';
+export type UiDensity = 'compact' | 'normal' | 'comfortable';
+export type DefaultView = 'Calendario' | 'Eventos' | 'Notas rápidas' | 'Alertas';
+
+export interface UserPreferences {
+  // Apariencia
+  accentColor: AccentColor;
+  blurIntensity: BlurIntensity;
+  density: UiDensity;
+  animateTransitions: boolean;
+  showClock: boolean;
+  // Comportamiento y Sistema
+  minimizeToTray: boolean;
+  globalShortcut: string;
+  defaultView: DefaultView;
+  // Notificaciones y Alertas
+  notificationsEnabled: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+}
 
 export interface CanvasTag {
   id: string;

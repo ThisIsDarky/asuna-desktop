@@ -42,6 +42,7 @@ export const paths: Record<string, ReactNode> = {
   ),
   right: <path d="m9 6 6 6-6 6" />,
   left: <path d="m15 6-6 6 6 6" />,
+  down: <path d="m6 9 6 6 6-6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   arrow: <path d="M4 12h15m-6-6 6 6-6 6" />,
@@ -108,9 +109,44 @@ export const paths: Record<string, ReactNode> = {
       <path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" />
     </>
   ),
+  palette: (
+    <>
+      <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+      <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+      <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+      <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+      <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8Z" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M20 21a8 8 0 0 0-16 0" />
+    </>
+  ),
+  database: (
+    <>
+      <ellipse cx="12" cy="5" rx="9" ry="3" />
+      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+      <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
+    </>
+  ),
 };
 
-export function Icon({ name, size = 18 }: { name: string; size?: number }) {
+export function Icon({
+  name,
+  size = 18,
+  className = '',
+}: {
+  name: string;
+  size?: number;
+  className?: string;
+}) {
   return (
     <svg
       aria-hidden="true"
@@ -122,7 +158,7 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
       strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0"
+      className={`shrink-0 ${className}`}
     >
       {paths[name]}
     </svg>
@@ -170,11 +206,11 @@ export function Orbital() {
     <svg
       aria-hidden="true"
       viewBox="0 0 450 200"
-      className="pointer-events-none absolute -right-13 top-1/2 w-[385px] -translate-y-1/2 text-[#3ce5fa] sm:-right-3 lg:right-4 lg:w-[465px]"
+      className="pointer-events-none absolute -right-13 top-1/2 w-[385px] -translate-y-1/2 text-cyan sm:-right-3 lg:right-4 lg:w-[465px]"
     >
       <defs>
         <pattern id="orb-grid" width="17" height="17" patternUnits="userSpaceOnUse">
-          <path d="M17 0H0v17" stroke="#31a6c4" strokeOpacity=".21" fill="none" />
+          <path d="M17 0H0v17" stroke="currentColor" strokeOpacity=".21" fill="none" />
         </pattern>
         <radialGradient id="orb-fade">
           <stop stopColor="white" />
@@ -231,9 +267,9 @@ export function Orbital() {
         fontSize="7"
         letterSpacing="1"
       >
-        <text x="91" y="48">SYS.02</text>
-        <text x="377" y="60">A / 02</text>
-        <text x="359" y="153">LINK ACTIVE</text>
+        <text x="91" y="48">NODE.02</text>
+        <text x="377" y="60">DECK.01</text>
+        <text x="359" y="153">SYNC READY</text>
       </g>
     </svg>
   );
@@ -247,8 +283,14 @@ export const categories: Record<Kind, string> = {
 
 export const realmCategories: Record<EventCategory, { label: string; badge: string }> = {
   work: { label: 'Trabajo', badge: 'border-cyan/30 bg-cyan/10 text-cyan' },
-  university: { label: 'Universidad', badge: 'border-[#9f9aff]/30 bg-[#9f9aff]/10 text-[#c4c1ff]' },
-  personal: { label: 'Personal', badge: 'border-[#4ce4b1]/30 bg-[#4ce4b1]/10 text-[#80eac4]' },
+  university: {
+    label: 'Universidad',
+    badge: 'border-[#9f9aff]/30 bg-[#9f9aff]/10 text-[#c4c1ff]',
+  },
+  personal: {
+    label: 'Personal',
+    badge: 'border-[#4ce4b1]/30 bg-[#4ce4b1]/10 text-[#80eac4]',
+  },
 };
 
 export const colors: Record<
@@ -276,15 +318,15 @@ export const colors: Record<
 };
 
 export const surface =
-  'rounded-[14px] border border-line bg-panel/90 backdrop-blur-md';
+  'rounded-[14px] border border-white/8 bg-panel/90 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.3)]';
 export const iconButton =
-  'inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-cyan/10 hover:text-cyan';
+  'inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-cyan/12 hover:text-cyan';
 export const secondary =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-[#111d2e] px-3.5 text-sm font-medium text-[#d9e5f4] transition hover:border-cyan/60 hover:text-cyan';
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-[#111d2e]/90 px-3.5 text-sm font-medium text-[#d9e5f4] transition hover:border-cyan/50 hover:bg-[#15253a] hover:text-cyan';
 export const primary =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#62eeff] bg-cyan px-3.5 text-sm font-bold text-[#05212e] shadow-[0_0_22px_#00d8ff28] transition hover:bg-[#78edff]';
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-cyan/70 bg-cyan px-3.5 text-sm font-bold text-[#05212e] shadow-[0_0_22px_#00d8ff28] transition hover:brightness-110';
 export const field =
-  'min-h-11 w-full rounded-lg border border-line bg-[#0c1524] px-3 py-2 text-sm text-ink [color-scheme:dark]';
+  'min-h-10 w-full rounded-lg border border-white/10 bg-[#0c1524]/95 px-3 py-2 text-sm text-ink transition focus:border-cyan focus:shadow-[0_0_12px_rgba(0,216,255,0.2)] focus:outline-none [color-scheme:dark]';
 export const small = 'font-mono text-xs font-medium tracking-[.12em]';
 
 export const dateKey = (d: Date) =>
@@ -347,12 +389,15 @@ export function Dialog({
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
       }}
-      className={`${surface} fixed inset-0 z-[70] m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-auto bg-[#121e30] p-5 text-ink shadow-2xl backdrop:bg-[#030710cc]`}
+      className={`${surface} fixed inset-0 z-[70] m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-visible bg-[#101c2e]/95 p-5 text-ink shadow-2xl backdrop:bg-[#030710cc]`}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id="dialog-title" className="font-display text-2xl font-bold">
-          {title}
-        </h2>
+      <div className="mb-4 flex items-center justify-between gap-2 border-b border-white/8 pb-3">
+        <div className="flex items-center gap-2">
+          <span className="size-1.5 rounded-full bg-cyan shadow-[0_0_8px_#00d8ff]" />
+          <h2 id="dialog-title" className="font-display text-2xl font-bold">
+            {title}
+          </h2>
+        </div>
         <button className={iconButton} onClick={close} aria-label="Cerrar">
           <Icon name="close" />
         </button>

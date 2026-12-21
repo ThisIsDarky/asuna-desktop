@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import { useAsunaStore } from '../../store/useAsunaStore';
 import type { QuickNote } from '../../types/models';
-import { Icon, iconButton, small } from '../ui/CardinalPrimitives';
+import { Icon, iconButton } from '../ui/AsunaPrimitives';
 
 export const NoteEditor = memo(function NoteEditor({
   note,
@@ -19,17 +19,17 @@ export const NoteEditor = memo(function NoteEditor({
   onDelete?: () => void;
 }) {
   return (
-    <article className="flex min-w-0 flex-col rounded-xl border border-cyan/30 bg-[#142739]/95 shadow-lg backdrop-blur-md">
-      <div className="flex min-w-0 items-center gap-1 border-b border-cyan/20 px-2 text-cyan">
+    <article className="flex min-w-0 flex-col rounded-xl border border-white/8 bg-[#122235]/95 shadow-lg backdrop-blur-md transition hover:border-cyan/35">
+      <div className="flex min-w-0 items-center gap-1 border-b border-white/7 px-2.5 text-cyan">
         <Icon name="note" size={17} />
         <input
           aria-label="Título de la nota"
-          className="min-h-11 min-w-0 flex-1 rounded bg-transparent px-1 text-sm font-semibold text-ink"
+          className="min-h-11 min-w-0 flex-1 rounded bg-transparent px-1.5 text-sm font-semibold text-ink focus:outline-none"
           value={note.title}
           onChange={(e) => change({ ...note, title: e.target.value })}
         />
         <button
-          className={`${iconButton} ${pinned ? 'text-cyan bg-cyan/15' : ''}`}
+          className={`${iconButton} ${pinned ? 'bg-cyan/15 text-cyan' : ''}`}
           aria-pressed={pinned}
           aria-label={pinned ? 'Desfijar nota' : 'Fijar nota'}
           title={pinned ? 'Desfijar nota en Asuna' : 'Fijar esquina en Asuna'}
@@ -60,7 +60,7 @@ export const NoteEditor = memo(function NoteEditor({
       </div>
       <textarea
         aria-label="Contenido de la nota"
-        className="min-h-36 w-full resize-y rounded-b-xl bg-transparent px-4 py-3 text-sm leading-6 text-ink"
+        className="min-h-36 w-full resize-y rounded-b-xl bg-transparent px-4 py-3 text-sm leading-6 text-ink placeholder:text-muted/60 focus:outline-none"
         placeholder="Escribe lo que quieras recordar…"
         value={note.text}
         onChange={(e) => change({ ...note, text: e.target.value })}
@@ -91,7 +91,7 @@ export function StickyNoteWindow({ noteId }: { noteId: string }) {
   const currentNote: QuickNote = notes.find((n) => n.id === noteId) ?? {
     id: noteId,
     userId: 'local-user',
-    title: 'Nota Rápida // Cardinal',
+    title: 'Nota Rápida',
     text: '',
     updatedAt: Date.now(),
   };
@@ -105,13 +105,14 @@ export function StickyNoteWindow({ noteId }: { noteId: string }) {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden rounded-2xl border border-cyan/45 bg-[#0e1d2de6] text-ink shadow-[0_12px_40px_#000000cc,inset_0_0_20px_#00d8ff14] backdrop-blur-xl">
-      {/* Barra superior arrastrable de Electron (-webkit-app-region: drag) */}
-      <header className="app-drag-region flex h-11 shrink-0 items-center justify-between border-b border-cyan/25 bg-[#0a1522]/90 px-3">
-        <div className="flex items-center gap-2 text-cyan">
-          <span className="size-2 rounded-full bg-cyan shadow-[0_0_8px_#00d8ff]" />
-          <span className={`${small} text-[11px] text-cyan`}>
-            ASUNA // STICKY NOTE
+    <div className="flex h-screen w-screen flex-col overflow-hidden rounded-2xl border border-cyan/40 bg-[#0e1d2de6] text-ink shadow-[0_12px_40px_#000000cc,inset_0_0_20px_#00d8ff14] backdrop-blur-xl">
+      <header className="app-drag-region flex h-11 shrink-0 items-center justify-between border-b border-white/10 bg-[#0a1522]/90 px-3">
+        <div className="flex items-center gap-2">
+          <span className="size-1.5 rounded-full bg-cyan shadow-[0_0_8px_#00d8ff]" />
+          <span className="text-xs font-semibold text-ink">Asuna</span>
+          <span className="h-3 w-px bg-white/10" />
+          <span className="rounded border border-cyan/25 bg-cyan/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan">
+            Nota Flotante
           </span>
         </div>
         <div className="app-no-drag flex items-center gap-1">
@@ -146,7 +147,7 @@ export function StickyNoteWindow({ noteId }: { noteId: string }) {
       <div className="flex flex-1 flex-col p-3">
         <input
           aria-label="Título de la nota rápida"
-          className="mb-2 w-full border-b border-line/60 bg-transparent pb-1.5 font-display text-xl font-bold text-ink focus:border-cyan focus:outline-none"
+          className="mb-2 w-full border-b border-white/10 bg-transparent pb-1.5 font-display text-xl font-bold text-ink focus:border-cyan focus:outline-none"
           placeholder="Título de la nota..."
           value={currentNote.title}
           onChange={(e) =>
@@ -155,7 +156,7 @@ export function StickyNoteWindow({ noteId }: { noteId: string }) {
         />
         <textarea
           aria-label="Contenido de la nota rápida"
-          className="w-full flex-1 resize-none bg-transparent text-sm leading-6 text-ink focus:outline-none"
+          className="w-full flex-1 resize-none bg-transparent text-sm leading-6 text-ink placeholder:text-muted/60 focus:outline-none"
           placeholder="Escribe tus ideas, comandos o recordatorios aquí (se sincroniza al instante)..."
           value={currentNote.text}
           onChange={(e) =>

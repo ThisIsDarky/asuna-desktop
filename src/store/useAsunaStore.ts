@@ -14,11 +14,61 @@ import {
   ensureAnonymousSession,
   onAuthStateChanged,
 } from '../services/firebase';
-import type { AsunaEvent, CanvasBox, QuickNote } from '../types/models';
-import { dateKey, parseDay } from '../components/ui/CardinalPrimitives';
+import type {
+  AsunaEvent,
+  CanvasBox,
+  QuickNote,
+  UserPreferences,
+} from '../types/models';
+import { dateKey, parseDay } from '../components/ui/AsunaPrimitives';
 
 const STORAGE_EVENTS_KEY = 'asuna_v2_events';
 const STORAGE_NOTES_KEY = 'asuna_v2_notes';
+const STORAGE_PREFS_KEY = 'asuna_v2_preferences';
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  accentColor: '#00d8ff',
+  blurIntensity: 'balanced',
+  density: 'normal',
+  animateTransitions: true,
+  showClock: true,
+  minimizeToTray: true,
+  globalShortcut: 'CommandOrControl+Shift+A',
+  defaultView: 'Calendario',
+  notificationsEnabled: true,
+  quietHoursEnabled: false,
+  quietHoursStart: '22:00',
+  quietHoursEnd: '07:00',
+};
+
+export function applyPreferencesToDOM(prefs: UserPreferences) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.style.setProperty('--color-cyan', prefs.accentColor);
+  root.setAttribute('data-blur-mode', prefs.blurIntensity);
+  root.setAttribute('data-density', prefs.density);
+
+  if (window.asunaAPI?.setSystemBehavior) {
+    void window.asunaAPI.setSystemBehavior({
+      minimizeToTray: prefs.minimizeToTray,
+      globalShortcut: prefs.globalShortcut,
+    });
+  }
+}
+
+function loadInitialPreferences(): UserPreferences {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+      const merged = { ...DEFAULT_PREFERENCES, ...parsed };
+      applyPreferencesToDOM(merged);
+      return merged;
+    }
+  } catch {}
+  applyPreferencesToDOM(DEFAULT_PREFERENCES);
+  return DEFAULT_PREFERENCES;
+}
 
 // Timers de debounce para evitar escrituras síncronas en localStorage y llamadas a Firestore en cada tecla/frame
 const eventPersistTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -302,11 +352,12 @@ function loadInitialNotes(): QuickNote[] {
 export interface AsunaBackupPayload {
   schemaVersion: number;
   exportedAt: string;
-  app: 'Asuna // Cardinal System';
+  app: 'Asuna • Command Deck';
   events: AsunaEvent[];
   boxes: CanvasBox[];
   tags: AsunaEvent['boxes'][number]['items'];
   quickNotes: QuickNote[];
+  preferences?: UserPreferences;
 }
 
 interface AsunaState {
@@ -317,6 +368,7 @@ interface AsunaState {
   entries: AsunaEvent[];
   notes: QuickNote[];
   pinnedNoteId: string | null;
+  preferences: UserPreferences;
 
   // Actions
   initRealtimeSync: () => () => void;
@@ -334,6 +386,8 @@ interface AsunaState {
   upsertNote: (note: QuickNote, fromExternalIpc?: boolean) => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
   setPinnedNoteId: (noteId: string | null) => void;
+  updatePreferences: (patch: Partial<UserPreferences>) => void;
+  resetPreferences: () => void;
   exportBackupData: () => string;
   importBackupData: (
     rawJson: string,
@@ -349,6 +403,7 @@ export const useAsunaStore = create<AsunaState>((set, get) => ({
   entries: loadInitialEvents(),
   notes: loadInitialNotes(),
   pinnedNoteId: null,
+  preferences: loadInitialPreferences(),
 
   initRealtimeSync: () => {
     const cleanups: Array<() => void> = [];
@@ -641,18 +696,39 @@ export const useAsunaStore = create<AsunaState>((set, get) => ({
 
   setPinnedNoteId: (noteId) => set({ pinnedNoteId: noteId }),
 
+  updatePreferences: (patch) => {
+    const next: UserPreferences = { ...get().preferences, ...patch };
+    set({ preferences: next });
+    applyPreferencesToDOM(next);
+    try {
+      localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(next));
+    } catch {}
+  },
+
+  resetPreferences: () => {
+    set({ preferences: DEFAULT_PREFERENCES });
+    applyPreferencesToDOM(DEFAULT_PREFERENCES);
+    try {
+      localStorage.setItem(
+        STORAGE_PREFS_KEY,
+        JSON.stringify(DEFAULT_PREFERENCES)
+      );
+    } catch {}
+  },
+
   exportBackupData: () => {
-    const { entries, notes } = get();
+    const { entries, notes, preferences } = get();
     const boxes = entries.flatMap((e) => e.boxes);
     const tags = boxes.flatMap((b) => b.items);
     const payload: AsunaBackupPayload = {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
-      app: 'Asuna // Cardinal System',
+      app: 'Asuna • Command Deck',
       events: entries,
       boxes,
       tags,
       quickNotes: notes,
+      preferences,
     };
     return JSON.stringify(payload, null, 2);
   },
