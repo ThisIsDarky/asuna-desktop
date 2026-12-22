@@ -1,5 +1,6 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import type { UpdaterStatusPayload } from '../../../electron/preload';
 import {
   auth,
   isFirebaseConfigured,
@@ -97,7 +98,50 @@ export const SettingsView = memo(function SettingsView({
   const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [updaterState, setUpdaterState] = useState<UpdaterStatusPayload>({
+    status: 'idle',
+    version: '2.0.0',
+    isPackaged: false,
+    message: 'Sistema al día',
+  });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!window.asunaAPI) return;
+    if (window.asunaAPI.getUpdaterStatus) {
+      void window.asunaAPI.getUpdaterStatus().then((st) => {
+        if (st) setUpdaterState(st);
+      });
+    }
+    if (window.asunaAPI.onUpdaterStatus) {
+      return window.asunaAPI.onUpdaterStatus((payload) => {
+        setUpdaterState(payload);
+      });
+    }
+  }, []);
+
+  const handleCheckUpdates = async () => {
+    if (!window.asunaAPI?.checkForUpdates) {
+      setUpdaterState((prev) => ({
+        ...prev,
+        status: 'not-available',
+        message: 'Ejecutando en entorno web • v2.0.0 al día.',
+      }));
+      return;
+    }
+    const next = await window.asunaAPI.checkForUpdates();
+    if (next) setUpdaterState(next);
+  };
+
+  const handleDownloadUpdate = async () => {
+    if (!window.asunaAPI?.downloadUpdate) return;
+    await window.asunaAPI.downloadUpdate();
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!window.asunaAPI?.installUpdate) return;
+    await window.asunaAPI.installUpdate();
+  };
 
   const handleAuthSubmit = async (
     e: FormEvent<HTMLFormElement>,
@@ -370,6 +414,95 @@ export const SettingsView = memo(function SettingsView({
                   { value: 'Alertas', label: 'Prioridades y Alertas' },
                 ]}
               />
+            </div>
+
+            {/* Sección de Actualizaciones Automáticas (electron-updater) */}
+            <div className="space-y-4 rounded-xl border border-white/8 bg-[#0e192b]/90 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-2 rounded-full bg-cyan shadow-[0_0_8px_#00d8ff]" />
+                    <h3 className="font-display text-xl font-bold text-ink">
+                      Actualizaciones de Asuna
+                    </h3>
+                    <span className="rounded border border-cyan/30 bg-cyan/10 px-2 py-0.5 font-mono text-xs text-cyan">
+                      v{updaterState.version}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    {updaterState.message || 'Comprobación automática con GitHub Releases.'}
+                  </p>
+                </div>
+
+                <span
+                  className={`rounded-md border px-2.5 py-1 font-mono text-[11px] font-medium ${
+                    updaterState.status === 'available' ||
+                    updaterState.status === 'downloaded'
+                      ? 'border-amber/45 bg-amber/15 text-[#ffd090]'
+                      : updaterState.status === 'error'
+                      ? 'border-[#ff6b81]/45 bg-[#ff6b81]/15 text-[#ff6b81]'
+                      : 'border-white/10 bg-[#0b1320] text-cyan'
+                  }`}
+                >
+                  {updaterState.status === 'checking'
+                    ? 'Buscando…'
+                    : updaterState.status === 'available'
+                    ? `Nueva v${updaterState.availableVersion}`
+                    : updaterState.status === 'downloading'
+                    ? `Descargando ${updaterState.progressPercent ?? 0}%`
+                    : updaterState.status === 'downloaded'
+                    ? 'Lista para instalar'
+                    : updaterState.status === 'error'
+                    ? 'Error'
+                    : 'Al día'}
+                </span>
+              </div>
+
+              {updaterState.status === 'downloading' && (
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#09121e]">
+                  <div
+                    className="h-full w-full origin-left bg-cyan shadow-[0_0_12px_#00d8ff] transition-transform duration-200 ease-out"
+                    style={{
+                      transform: `scaleX(${(updaterState.progressPercent ?? 0) / 100})`,
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={
+                    updaterState.status === 'checking' ||
+                    updaterState.status === 'downloading'
+                  }
+                  onClick={() => void handleCheckUpdates()}
+                  className={`${secondary} disabled:opacity-50`}
+                >
+                  <Icon name="cloud" size={16} /> Buscar actualizaciones
+                </button>
+
+                {updaterState.status === 'available' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadUpdate()}
+                    className={primary}
+                  >
+                    <Icon name="download" size={16} /> Descargar ahora (v
+                    {updaterState.availableVersion})
+                  </button>
+                )}
+
+                {updaterState.status === 'downloaded' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleInstallUpdate()}
+                    className={primary}
+                  >
+                    <Icon name="activity" size={16} /> Reiniciar e instalar
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}

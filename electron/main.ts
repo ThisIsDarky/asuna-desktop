@@ -12,6 +12,7 @@ import {
 } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setupAutoUpdater } from './updater';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -447,6 +448,12 @@ app.whenReady().then(() => {
   createMainWindow();
   setupSystemTray();
   registerGlobalShortcuts();
+  setupAutoUpdater(
+    () => mainWindow,
+    () => {
+      isQuitting = true;
+    }
+  );
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

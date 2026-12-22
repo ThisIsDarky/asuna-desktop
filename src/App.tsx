@@ -8,6 +8,7 @@ import {
   triggerSystemNotification,
 } from './services/notificationScheduler';
 import type { AsunaEvent, Kind } from './types/models';
+import type { UpdaterStatusPayload } from '../electron/preload';
 import {
   Icon,
   Mark,
@@ -114,6 +115,8 @@ function MainAsunaWorkspace() {
   const [splash, setSplash] = useState(true);
   const [direction, setDirection] = useState<'left' | 'right'>('left');
   const [autoLaunch, setAutoLaunch] = useState(false);
+  const [updateBanner, setUpdateBanner] = useState<UpdaterStatusPayload | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
 
   const [pipRoot, setPipRoot] = useState<HTMLElement | null>(null);
   const pipWindow = useRef<Window | null>(null);
@@ -126,7 +129,25 @@ function MainAsunaWorkspace() {
         if (res.ok) setAutoLaunch(res.openAtLogin);
       });
     }
-    return cleanup;
+    let offUpdater: (() => void) | undefined;
+    if (window.asunaAPI?.onUpdaterStatus) {
+      offUpdater = window.asunaAPI.onUpdaterStatus((payload) => {
+        if (
+          payload.status === 'available' ||
+          payload.status === 'downloading' ||
+          payload.status === 'downloaded'
+        ) {
+          setUpdateBanner(payload);
+          setUpdateDismissed(false);
+        } else {
+          setUpdateBanner(null);
+        }
+      });
+    }
+    return () => {
+      cleanup();
+      offUpdater?.();
+    };
   }, [initRealtimeSync]);
 
   useEffect(() => {
@@ -794,6 +815,85 @@ function MainAsunaWorkspace() {
           setPinnedNoteId(note.id);
         }}
       />
+
+      {/* Toast / Banner flotante discreto cuando hay actualización disponible o descargada */}
+      <AnimatePresence>
+        {updateBanner && !updateDismissed && (
+          <motion.aside
+            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.97 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            aria-label="Aviso de actualización de Asuna"
+            className="fixed bottom-4 left-4 z-[80] w-[min(370px,calc(100vw-2rem))] rounded-2xl border border-cyan/40 bg-[#0e1a2ce6] p-4 text-ink shadow-[0_14px_40px_rgba(0,0,0,0.75),0_0_20px_rgba(0,216,255,0.16)] backdrop-blur-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-cyan shadow-[0_0_8px_#00d8ff]" />
+                <span className="text-xs font-semibold text-ink">
+                  Actualización de Asuna
+                </span>
+                {updateBanner.availableVersion && (
+                  <span className="rounded border border-cyan/30 bg-cyan/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan">
+                    v{updateBanner.availableVersion}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setUpdateDismissed(true)}
+                aria-label="Ignorar aviso"
+                className="rounded p-1 text-muted transition hover:bg-white/10 hover:text-ink"
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+
+            <p className="mt-2 text-xs leading-5 text-muted">
+              {updateBanner.message}
+            </p>
+
+            {updateBanner.status === 'downloading' && (
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#09121e]">
+                <div
+                  className="h-full w-full origin-left bg-cyan transition-transform duration-200 ease-out"
+                  style={{
+                    transform: `scaleX(${(updateBanner.progressPercent ?? 0) / 100})`,
+                  }}
+                />
+              </div>
+            )}
+
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setUpdateDismissed(true)}
+                className="rounded-lg px-2.5 py-1.5 text-xs text-muted transition hover:bg-white/6 hover:text-ink"
+              >
+                Ignorar
+              </button>
+              {updateBanner.status === 'available' && (
+                <button
+                  type="button"
+                  onClick={() => void window.asunaAPI?.downloadUpdate()}
+                  className={primary}
+                >
+                  <Icon name="download" size={14} /> Descargar ahora
+                </button>
+              )}
+              {updateBanner.status === 'downloaded' && (
+                <button
+                  type="button"
+                  onClick={() => void window.asunaAPI?.installUpdate()}
+                  className={primary}
+                >
+                  <Icon name="activity" size={14} /> Reiniciar e instalar
+                </button>
+              )}
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {splash && (

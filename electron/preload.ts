@@ -13,6 +13,28 @@ export interface NoteUpdatePayload {
   text: string;
 }
 
+export type UpdaterStatusState =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error';
+
+export interface UpdaterStatusPayload {
+  status: UpdaterStatusState;
+  version: string;
+  availableVersion?: string;
+  releaseNotes?: string;
+  progressPercent?: number;
+  bytesPerSecond?: number;
+  transferred?: number;
+  total?: number;
+  message?: string;
+  isPackaged: boolean;
+}
+
 /**
  * Puente seguro (contextIsolation: true, nodeIntegration: false)
  * Expone únicamente métodos asíncronos basados en ipcRenderer.invoke
@@ -112,6 +134,28 @@ const asunaAPI = {
     minimizeToTray?: boolean;
     globalShortcut?: string;
   }) => ipcRenderer.invoke('app:setSystemBehavior', payload),
+
+  // Actualizaciones Automáticas (electron-updater)
+  getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
+
+  getUpdaterStatus: () => ipcRenderer.invoke('updater:getStatus'),
+
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+
+  downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+
+  onUpdaterStatus: (callback: (payload: UpdaterStatusPayload) => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: UpdaterStatusPayload
+    ) => callback(payload);
+    ipcRenderer.on('updater:status', listener);
+    return () => {
+      ipcRenderer.removeListener('updater:status', listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('asunaAPI', asunaAPI);

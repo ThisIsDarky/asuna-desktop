@@ -1,4 +1,8 @@
-import type { StickyBounds, NoteUpdatePayload } from '../../electron/preload';
+import type {
+  StickyBounds,
+  NoteUpdatePayload,
+  UpdaterStatusPayload,
+} from '../../electron/preload';
 
 export interface AsunaElectronAPI {
   isElectron: boolean;
@@ -43,6 +47,14 @@ export interface AsunaElectronAPI {
     minimizeToTray: boolean;
     globalShortcut: string;
   }>;
+  getAppVersion: () => Promise<string>;
+  getUpdaterStatus: () => Promise<UpdaterStatusPayload>;
+  checkForUpdates: () => Promise<UpdaterStatusPayload>;
+  downloadUpdate: () => Promise<{ ok: boolean; state: UpdaterStatusPayload }>;
+  installUpdate: () => Promise<{ ok: boolean }>;
+  onUpdaterStatus: (
+    callback: (payload: UpdaterStatusPayload) => void
+  ) => () => void;
 }
 
 declare global {
